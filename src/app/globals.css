@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/*
+ * Colours are named by role (page, surface, ink, brand, ...) and defined once
+ * for light and once for dark, so components never need per-theme classes.
+ *
+ * The theme follows the device setting unless the visitor picks one with the
+ * header toggle, which sets data-theme="light" or "dark" on <html>.
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fill: var(--fill);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-gift: var(--gift);
+  --color-gift-soft: var(--gift-soft);
+  --color-gift-ink: var(--gift-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+:root {
+  color-scheme: light;
+  --page: #f7f5f1;
+  --surface: #ffffff;
+  --ink: #1d1b19;
+  --dim: #4f4a45;
+  --muted: #736c66;
+  --line: #e6e1da;
+  --line-strong: #d2cbc2;
+  --fill: #ebe6df;
+  --brand: #1e5a48;
+  --brand-dark: #154337;
+  --brand-soft: #e5f0ec;
+  --brand-ink: #1a5242;
+  --gift: #b3261e;
+  --gift-soft: #fbeceb;
+  --gift-ink: #9a1f18;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+}
+
+/* Dark palette. Listed twice: once for the device setting, once for the toggle. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #121110;
+    --surface: #1b1a18;
+    --ink: #ece9e5;
+    --dim: #c2bcb5;
+    --muted: #958e87;
+    --line: #2d2a27;
+    --line-strong: #403c38;
+    --fill: #2c2926;
+    --brand: #1e5a48;
+    --brand-dark: #27775e;
+    --brand-soft: #16302a;
+    --brand-ink: #86d1b6;
+    --gift: #d9443b;
+    --gift-soft: #3a1917;
+    --gift-ink: #f4a39d;
+    --danger: #fca5a5;
+    --danger-soft: #3b1a1a;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #121110;
+  --surface: #1b1a18;
+  --ink: #ece9e5;
+  --dim: #c2bcb5;
+  --muted: #958e87;
+  --line: #2d2a27;
+  --line-strong: #403c38;
+  --fill: #2c2926;
+  --brand: #1e5a48;
+  --brand-dark: #27775e;
+  --brand-soft: #16302a;
+  --brand-ink: #86d1b6;
+  --gift: #d9443b;
+  --gift-soft: #3a1917;
+  --gift-ink: #f4a39d;
+  --danger: #fca5a5;
+  --danger-soft: #3b1a1a;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+
+/* The toggle shows a moon in light mode and a sun in dark mode. */
+.only-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .only-dark {
+    display: inline;
+  }
+  :root:not([data-theme="light"]) .only-light {
+    display: none;
+  }
+}
+:root[data-theme="dark"] .only-dark {
+  display: inline;
+}
+:root[data-theme="dark"] .only-light {
+  display: none;
+}
