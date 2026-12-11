@@ -43,3 +43,8 @@ next-env.d.ts
 
 # keep the env template in git
 !.env.example
+
+# cloudflare
+/.open-next
+/.wrangler
+.dev.vars*

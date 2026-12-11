@@ -29,3 +29,20 @@ npm test     # tests for the draw and handle checks
 npm run lint
 npm run build
 ```
+
+## Deploy (Cloudflare Workers)
+
+Live at https://climbing-secret-santa.ddatadriven.workers.dev. The app runs on
+Cloudflare Workers through the [OpenNext adapter](https://opennext.js.org/cloudflare).
+
+```bash
+npm run preview   # build and run locally in the Workers runtime (port 8787, reads .dev.vars)
+npm run deploy    # build and deploy to Cloudflare
+```
+
+- Secrets live in Cloudflare, not in the code: `DATABASE_URL`, `NEON_AUTH_BASE_URL`
+  and `NEON_AUTH_COOKIE_SECRET`, set with `npx wrangler secret put <NAME>`.
+  `scripts/cloudflare-build.mjs` keeps `.env.local` out of the bundle.
+- For `npm run preview`, copy those three values into a gitignored `.dev.vars`.
+- The live domain must be listed under trusted domains in Neon Auth.
+- Cache Components are off in `next.config.ts`, because the adapter can't serve them yet.
