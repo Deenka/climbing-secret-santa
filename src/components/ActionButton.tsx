@@ -1,28 +1,41 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { deleteExchangeAction, drawAction, leaveAction, resetDrawAction, type FormState } from "@/app/actions";
+import {
+  deleteExchangeAction,
+  drawDayAction,
+  joinDayAction,
+  leaveDayAction,
+  removeDayAction,
+  resetDayAction,
+  type FormState,
+} from "@/app/actions";
 import { errorBox } from "@/components/ui";
 
 const ACTIONS = {
-  draw: drawAction,
-  reset: resetDrawAction,
-  leave: leaveAction,
-  delete: deleteExchangeAction,
-} satisfies Record<string, (code: string) => Promise<FormState>>;
+  join: joinDayAction,
+  leave: leaveDayAction,
+  draw: drawDayAction,
+  reset: resetDayAction,
+  removeDay: removeDayAction,
+  deleteExchange: deleteExchangeAction,
+} satisfies Record<string, (target: string) => Promise<FormState>>;
 
-/** A button that runs one exchange action after the visitor confirms it. */
+/**
+ * A button that runs one action on a day (or, for deleteExchange, on an
+ * invite code), after the visitor confirms it if `confirmText` is given.
+ */
 export function ActionButton({
   action,
-  code,
+  target,
   confirmText,
   disabled,
   className,
   children,
 }: {
   action: keyof typeof ACTIONS;
-  code: string;
-  confirmText: string;
+  target: string;
+  confirmText?: string;
   disabled?: boolean;
   className: string;
   children: ReactNode;
@@ -37,9 +50,9 @@ export function ActionButton({
         disabled={disabled || pending}
         className={className}
         onClick={() => {
-          if (!window.confirm(confirmText)) return;
+          if (confirmText && !window.confirm(confirmText)) return;
           setResult(null);
-          startTransition(async () => setResult(await ACTIONS[action](code)));
+          startTransition(async () => setResult(await ACTIONS[action](target)));
         }}
       >
         {pending ? "Working…" : children}

@@ -3,8 +3,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, emailOtp } from "@/lib/auth/server";
+import { instagramTaken, saveProfile } from "@/lib/db";
+import { normalizeInstagram } from "@/lib/draw";
+import { safeNext } from "@/lib/paths";
 
-export type AuthFormState = { error: string } | { notice: string } | null;
+/** `values` holds what was typed, so the form can show it again after an error. */
+export type AuthFormState = { error: string; values?: Record<string, string> } | { notice: string } | null;
 
 /**
  * While someone is confirming their email, the address waits in a short-lived
@@ -12,12 +16,6 @@ export type AuthFormState = { error: string } | { notice: string } | null;
  */
 const PENDING_EMAIL_COOKIE = "pending-verification-email";
 const PENDING_MINUTES = 30;
-
-/** Only allow returning to a path inside this app after signing in. */
-function safeNext(value: FormDataEntryValue | null): string {
-  const path = typeof value === "string" ? value : "";
-  return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : "/";
-}
 
 const field = (formData: FormData, name: string) => String(formData.get(name) ?? "").trim();
 
@@ -50,14 +48,21 @@ export async function signInAction(_previous: AuthFormState, formData: FormData)
   const { error } = await auth.signIn.email({ email, password: String(formData.get("password") ?? "") });
   // Signing in doesn't email a code by itself, so ask for one.
   if (error && needsVerification(error)) await startVerification(email, next, true);
-  if (error) return { error: error.message || "Couldn't sign in. Check your email and password." };
+  if (error) return { error: error.message || "Couldn't sign in. Check your email and password.", values: { email } };
   redirect(next);
 }
 
 export async function signUpAction(_previous: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const name = field(formData, "name");
-  if (!name) return { error: "Enter your name." };
   const email = field(formData, "email");
+  const rawInstagram = field(formData, "instagram");
+  // Everything but the password goes back into the form after an error.
+  const fail = (error: string): AuthFormState => ({ error, values: { name, email, instagram: rawInstagram } });
+
+  if (!name) return fail("Enter your name.");
+  const instagram = normalizeInstagram(rawInstagram);
+  if (!instagram) return fail("Enter your Instagram handle, e.g. @boulder.bea.");
+  if (await instagramTaken(instagram)) return fail(`@${instagram} is already linked to another account.`);
   const next = safeNext(formData.get("next"));
 
   const { data, error } = await auth.signUp.email({
@@ -65,7 +70,12 @@ export async function signUpAction(_previous: AuthFormState, formData: FormData)
     email,
     password: String(formData.get("password") ?? ""),
   });
-  if (error) return { error: error.message || "Couldn't create the account." };
+  if (error) return fail(error.message || "Couldn't create the account.");
+
+  // If this fails (say the handle was taken a moment ago), the app asks for
+  // the handle again on the profile page after the first sign-in.
+  const userId = (data as { user?: { id?: string } } | null)?.user?.id;
+  if (userId) await saveProfile({ userId, name, instagram, wishlist: "" });
 
   // With "verify at sign-up" on, Neon Auth has already emailed a code and the
   // new account gets no session token until it is entered.

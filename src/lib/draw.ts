@@ -1,11 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { MIN_PARTICIPANTS } from "@/lib/rules";
+
+export { MIN_PARTICIPANTS };
 
 export interface Pair {
   giverId: string;
   receiverId: string;
 }
-
-export const MIN_PARTICIPANTS = 3;
 
 /**
  * Randomly matches everyone into one gift circle: shuffle the list, then each

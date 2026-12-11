@@ -5,7 +5,7 @@ export function InstagramLink({ handle, className = "" }: { handle: string; clas
       href={`https://www.instagram.com/${encodeURIComponent(handle)}/`}
       target="_blank"
       rel="noopener noreferrer"
-      className={`font-medium text-brand-ink hover:underline ${className}`}
+      className={`font-medium text-gift-ink hover:underline ${className}`}
     >
       @{handle}
     </a>

@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
 /*
- * Colours are named by role (page, surface, ink, brand, ...) and defined once
- * for light and once for dark, so components never need per-theme classes.
- *
- * The theme follows the device setting unless the visitor picks one with the
- * header toggle, which sets data-theme="light" or "dark" on <html>.
+ * One festive theme: a deep blue winter night sky with stars, a garland of
+ * Christmas lights, red for actions and warm gold for highlights.
+ * Colours are named by role, so components never hard-code them.
  */
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-festive: var(--font-festive);
 
   --color-page: var(--page);
   --color-surface: var(--surface);
+  --color-field: var(--field);
   --color-ink: var(--ink);
   --color-dim: var(--dim);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fill: var(--fill);
@@ -26,96 +26,198 @@
   --color-gift: var(--gift);
   --color-gift-soft: var(--gift-soft);
   --color-gift-ink: var(--gift-ink);
+  --color-pine: var(--pine);
+  --color-pine-soft: var(--pine-soft);
+  --color-pine-ink: var(--pine-ink);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
 }
 
 :root {
-  color-scheme: light;
-  --page: #f7f5f1;
-  --surface: #ffffff;
-  --ink: #1d1b19;
-  --dim: #4f4a45;
-  --muted: #736c66;
-  --line: #e6e1da;
-  --line-strong: #d2cbc2;
-  --fill: #ebe6df;
-  --brand: #1e5a48;
-  --brand-dark: #154337;
-  --brand-soft: #e5f0ec;
-  --brand-ink: #1a5242;
-  --gift: #b3261e;
-  --gift-soft: #fbeceb;
-  --gift-ink: #9a1f18;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
-}
-
-/* Dark palette. Listed twice: once for the device setting, once for the toggle. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --page: #121110;
-    --surface: #1b1a18;
-    --ink: #ece9e5;
-    --dim: #c2bcb5;
-    --muted: #958e87;
-    --line: #2d2a27;
-    --line-strong: #403c38;
-    --fill: #2c2926;
-    --brand: #1e5a48;
-    --brand-dark: #27775e;
-    --brand-soft: #16302a;
-    --brand-ink: #86d1b6;
-    --gift: #d9443b;
-    --gift-soft: #3a1917;
-    --gift-ink: #f4a39d;
-    --danger: #fca5a5;
-    --danger-soft: #3b1a1a;
-  }
-}
-
-:root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #121110;
-  --surface: #1b1a18;
-  --ink: #ece9e5;
-  --dim: #c2bcb5;
-  --muted: #958e87;
-  --line: #2d2a27;
-  --line-strong: #403c38;
-  --fill: #2c2926;
-  --brand: #1e5a48;
-  --brand-dark: #27775e;
-  --brand-soft: #16302a;
-  --brand-ink: #86d1b6;
-  --gift: #d9443b;
-  --gift-soft: #3a1917;
-  --gift-ink: #f4a39d;
-  --danger: #fca5a5;
-  --danger-soft: #3b1a1a;
+  --page: #081634;
+  --surface: rgb(16 34 78 / 0.72);
+  --field: rgb(7 18 46 / 0.7);
+  --ink: #f6f2e9;
+  --dim: #c8d3ec;
+  --muted: #8fa1c8;
+  --faint: #4f6290;
+  --line: rgb(140 170 230 / 0.18);
+  --line-strong: rgb(160 190 245 / 0.3);
+  --fill: rgb(60 90 160 / 0.35);
+  --brand: #d42f3a;
+  --brand-dark: #b8212c;
+  --brand-soft: rgb(212 47 58 / 0.18);
+  --brand-ink: #ff9aa0;
+  --gift: #ffc94d;
+  --gift-soft: rgb(255 201 77 / 0.15);
+  --gift-ink: #ffd97a;
+  --pine: #2f9e5f;
+  --pine-soft: rgb(47 158 95 / 0.2);
+  --pine-ink: #7fe0a6;
+  --danger: #ff9b9b;
+  --danger-soft: rgb(220 50 70 / 0.18);
+
+  /* Bulb colours: mostly red, with gold, green and blue. */
+  --bulb-red: #ff3b3b;
+  --bulb-gold: #ffcc4d;
+  --bulb-green: #3ddc84;
+  --bulb-blue: #5aa9ff;
 }
 
-body {
+html {
   background: var(--page);
+}
+
+/* The night sky: deep blue fading lighter towards the horizon, with stars. */
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 120% 60% at 50% 115%, rgb(70 110 200 / 0.35), transparent 60%),
+    linear-gradient(180deg, #050d24 0%, #0a1c45 45%, #12306b 100%);
+  background-attachment: fixed;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 90px 120px, rgb(255 255 255 / 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 160px 60px, rgb(255 240 200 / 0.9), transparent),
+    radial-gradient(1px 1px at 230px 170px, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1px 1px at 300px 40px, rgb(255 255 255 / 0.9), transparent),
+    radial-gradient(1.5px 1.5px at 340px 210px, rgb(200 220 255 / 0.8), transparent),
+    radial-gradient(1px 1px at 60px 240px, rgb(255 255 255 / 0.6), transparent);
+  background-size: 380px 280px;
+  animation: twinkle-sky 6s ease-in-out infinite alternate;
+}
+@keyframes twinkle-sky {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+/* Frosted-glass cards floating on the sky. */
+.frost {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  backdrop-filter: blur(10px);
+}
+
+.glow-button {
+  box-shadow: 0 0 18px rgb(212 47 58 / 0.45);
+}
+
+/* The garland of lights across the top of every page. */
+.garland {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 56px;
+  height: 46px;
+  overflow: hidden;
+}
+.garland-cell {
+  position: relative;
+}
+.garland-cell svg {
+  position: absolute;
+  inset: 0 0 auto 0;
+  width: 56px;
+  height: 22px;
+}
+.bulb {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 11px;
+  height: 17px;
+  margin-left: -5.5px;
+  border-radius: 50% 50% 48% 48% / 40% 40% 60% 60%;
+  background: var(--c);
+  box-shadow: 0 0 6px 1px var(--c), 0 0 18px 4px color-mix(in srgb, var(--c) 55%, transparent);
+  animation: glow 2.4s ease-in-out infinite;
+}
+.bulb::before {
+  /* The little socket the bulb hangs from. */
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 2.5px;
+  width: 6px;
+  height: 5px;
+  border-radius: 1px;
+  background: #1b2440;
+}
+.garland-cell:nth-child(6n + 1) .bulb { --c: var(--bulb-red); }
+.garland-cell:nth-child(6n + 2) .bulb { --c: var(--bulb-gold); animation-delay: 0.4s; }
+.garland-cell:nth-child(6n + 3) .bulb { --c: var(--bulb-red); animation-delay: 0.8s; }
+.garland-cell:nth-child(6n + 4) .bulb { --c: var(--bulb-green); animation-delay: 1.2s; }
+.garland-cell:nth-child(6n + 5) .bulb { --c: var(--bulb-red); animation-delay: 1.6s; }
+.garland-cell:nth-child(6n + 6) .bulb { --c: var(--bulb-blue); animation-delay: 2s; }
+@keyframes glow {
+  0%, 100% { opacity: 1; filter: brightness(1.1); }
+  50% { opacity: 0.45; filter: brightness(0.7); }
+}
+
+/* Calendar: Santa days glow like a lit bulb. */
+.santa-day {
+  background: rgb(212 47 58 / 0.22);
+  border: 1px solid rgb(255 90 90 / 0.55);
+  box-shadow: 0 0 14px rgb(255 59 59 / 0.35);
+  color: var(--ink);
+}
+.santa-day:hover {
+  background: rgb(212 47 58 / 0.35);
+}
+.selected-day {
+  outline: 2px solid var(--gift);
+  outline-offset: 1px;
+  box-shadow: 0 0 18px rgb(255 201 77 / 0.5);
+}
+.legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 9999px;
+  background: var(--bulb-red);
+  box-shadow: 0 0 8px var(--bulb-red);
+  vertical-align: middle;
+}
+.nav-btn {
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.6rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--dim);
+}
+.nav-btn:hover {
+  background: var(--fill);
   color: var(--ink);
 }
 
-/* The toggle shows a moon in light mode and a sun in dark mode. */
-.only-dark {
-  display: none;
+/* The wrapped-present card that hides your match. */
+.present {
+  background:
+    linear-gradient(90deg, transparent calc(50% - 7px), rgb(255 201 77 / 0.22) calc(50% - 7px), rgb(255 201 77 / 0.22) calc(50% + 7px), transparent calc(50% + 7px)),
+    linear-gradient(135deg, rgb(160 25 40 / 0.55), rgb(110 15 30 / 0.55));
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .only-dark {
-    display: inline;
+/* Once unwrapped, the ribbon is gone so it never runs through the text. */
+.present-open {
+  background: linear-gradient(135deg, rgb(160 25 40 / 0.5), rgb(110 15 30 / 0.5));
+  box-shadow: 0 0 24px rgb(255 201 77 / 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb,
+  body::before {
+    animation: none;
   }
-  :root:not([data-theme="light"]) .only-light {
-    display: none;
-  }
-}
-:root[data-theme="dark"] .only-dark {
-  display: inline;
-}
-:root[data-theme="dark"] .only-light {
-  display: none;
 }

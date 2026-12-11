@@ -18,10 +18,6 @@ export function CreateExchangeForm() {
         Budget <span className="font-normal text-muted">(optional)</span>
         <input name="budget" maxLength={40} defaultValue={typed?.budget} placeholder="£20" className={inputClass} />
       </label>
-      <label className="mt-4 block text-sm font-medium">
-        Gift swap date <span className="font-normal text-muted">(optional)</span>
-        <input name="date" type="date" defaultValue={typed?.date} className={inputClass} />
-      </label>
 
       {state && "error" in state && (
         <p role="alert" className={`${errorBox} mt-4`}>
@@ -30,8 +26,11 @@ export function CreateExchangeForm() {
       )}
 
       <button type="submit" disabled={pending} className={`${primaryButton} mt-5 w-full`}>
-        {pending ? "Creating…" : "Create and get invite link"}
+        {pending ? "Creating…" : "Create and pick days"}
       </button>
+      <p className="mt-3 text-xs text-muted">
+        Organizing doesn&apos;t sign you up: join a day yourself if you want a present too.
+      </p>
     </form>
   );
 }

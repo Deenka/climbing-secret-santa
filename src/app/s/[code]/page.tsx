@@ -3,56 +3,61 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ActionButton } from "@/components/ActionButton";
 import { CopyInviteLink } from "@/components/CopyInviteLink";
-import { InstagramLink } from "@/components/InstagramLink";
-import { JoinForm } from "@/components/JoinForm";
-import { RevealMatch } from "@/components/RevealMatch";
-import { card, formatDate, primaryButton, secondaryButton } from "@/components/ui";
+import { SantaCalendar, type DayView } from "@/components/SantaCalendar";
+import { card, primaryButton, secondaryButton } from "@/components/ui";
 import { getUser } from "@/lib/auth/server";
-import { fetchExchangeByCode, fetchParticipants, fetchRecipient } from "@/lib/db";
-import { MIN_PARTICIPANTS } from "@/lib/draw";
+import { fetchDays, fetchExchangeByCode, fetchRecipient } from "@/lib/db";
+import { requireProfile } from "@/lib/profile";
 
 export const metadata: Metadata = { title: "Secret Santa" };
 
 export default function ExchangePage({ params }: PageProps<"/s/[code]">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-fill/60" />}>
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-fill/40" />}>
       <Exchange params={params} />
     </Suspense>
   );
 }
 
+/** Today's date as YYYY-MM-DD in the server's time zone. */
+function todayKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }) {
   const { code } = await params;
-  const [user, exchange] = await Promise.all([getUser(), fetchExchangeByCode(code)]);
+  const exchange = await fetchExchangeByCode(code);
 
   if (!exchange) {
     return (
       <div className={card}>
-        <h1 className="text-xl font-semibold">Secret Santa not found</h1>
+        <h1 className="font-festive text-3xl font-bold">Secret Santa not found</h1>
         <p className="mt-1 text-dim">Check the invite link, or ask the organizer for a new one.</p>
       </div>
     );
   }
 
   const header = (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight">{exchange.name}</h1>
-      <p className="mt-1 text-dim">
-        {[exchange.budget && `Budget ${exchange.budget}`, exchange.date && `Gift swap ${formatDate(exchange.date)}`]
-          .filter(Boolean)
-          .join(" · ") || "Secret Santa"}
+    <div className="mb-6 text-center">
+      <h1 className="font-festive text-5xl font-bold text-gift-ink drop-shadow-[0_0_18px_rgba(255,209,102,0.35)]">
+        {exchange.name}
+      </h1>
+      <p className="mt-2 text-dim">
+        {exchange.budget ? `Budget ${exchange.budget} · ` : ""}Pick the days you&apos;re climbing and join the draw
       </p>
     </div>
   );
 
-  if (!user) {
+  if (!(await getUser())) {
     const next = encodeURIComponent(`/s/${code}`);
     return (
       <>
         {header}
-        <div className={`${card} mt-6`}>
-          <p>You&apos;ve been invited to this Secret Santa. Sign in to say whether you&apos;re in.</p>
-          <div className="mt-4 flex flex-wrap gap-3">
+        <div className={`${card} mx-auto max-w-lg text-center`}>
+          <p className="text-lg">🎄 You&apos;ve been invited to this Secret Santa!</p>
+          <p className="mt-1 text-dim">Create an account with your email and Instagram handle to join.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link href={`/auth/sign-up?next=${next}`} className={primaryButton}>
               Create an account
             </Link>
@@ -65,120 +70,54 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
     );
   }
 
-  const participants = await fetchParticipants(exchange.id);
-  const me = participants.find((p) => p.userId === user.id);
+  const { user } = await requireProfile(`/s/${code}`);
   const isOrganizer = exchange.organizerId === user.id;
-  const recipient = exchange.drawn && me ? await fetchRecipient(exchange.id, user.id) : undefined;
+  const days = await fetchDays(exchange.id);
+  const views: DayView[] = await Promise.all(
+    days.map(async (day) =>
+      day.drawn && day.participants.some((p) => p.userId === user.id)
+        ? { ...day, recipient: await fetchRecipient(day.id, user.id) }
+        : day,
+    ),
+  );
 
   return (
     <>
       {header}
 
-      {exchange.drawn && recipient && (
-        <div className="mt-6">
-          <RevealMatch recipient={recipient} budget={exchange.budget} />
-        </div>
-      )}
-      {exchange.drawn && !me && (
-        <p className={`${card} mt-6 text-dim`}>Names have been drawn. You didn&apos;t opt in to this one.</p>
-      )}
-
       {isOrganizer && (
-        <section className={`${card} mt-6 border-brand/30`}>
-          <h2 className="font-semibold">Organizer tools</h2>
-          {!exchange.drawn ? (
-            <>
-              <p className="mt-1 text-sm text-dim">
-                Share this link with your climbing friends. Only people who open it and opt in are matched.
-              </p>
-              <CopyInviteLink code={exchange.inviteCode} />
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <ActionButton
-                  action="draw"
-                  code={exchange.inviteCode}
-                  disabled={participants.length < MIN_PARTICIPANTS}
-                  confirmText={`Draw names for the ${participants.length} people in? After that nobody can join or leave unless you reset the draw.`}
-                  className={primaryButton}
-                >
-                  🎲 Draw names
-                </ActionButton>
-                {participants.length < MIN_PARTICIPANTS && (
-                  <span className="text-sm text-muted">
-                    Needs at least {MIN_PARTICIPANTS} people ({participants.length} so far).
-                  </span>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="mt-1 text-sm text-dim">
-                Names are drawn and everyone can see their own match. If someone has to drop out, reset the draw,
-                let them leave, and draw again. Everyone will get a new match.
-              </p>
-              <div className="mt-4">
-                <ActionButton
-                  action="reset"
-                  code={exchange.inviteCode}
-                  confirmText="Reset the draw? Everyone's current match is thrown away and you'll need to draw again."
-                  className={secondaryButton}
-                >
-                  Reset the draw
-                </ActionButton>
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {(!exchange.drawn || me) && (
-        <section className={`${card} mt-6`}>
-          <h2 className="font-semibold">{me ? "Your entry" : "Want to take part?"}</h2>
+        <section className={`${card} mb-6`}>
+          <h2 className="font-semibold">Invite your crew</h2>
           <p className="mt-1 text-sm text-dim">
-            {me
-              ? exchange.drawn
-                ? "You can still update your wishlist. Your Secret Santa sees the latest version."
-                : "You're in. You can change your entry or leave until names are drawn."
-              : "Taking part is optional. Add your Instagram handle so your Secret Santa knows who you are."}
+            Share this link in the group chat. Friends pick the days they&apos;re climbing; only people who join a day
+            are matched for it.
           </p>
-          <JoinForm code={exchange.inviteCode} me={me} defaultName={user.name} drawn={exchange.drawn} />
-          {me && !exchange.drawn && (
-            <div className="mt-3 border-t border-line pt-3">
-              <ActionButton
-                action="leave"
-                code={exchange.inviteCode}
-                confirmText="Leave this Secret Santa?"
-                className="text-sm font-semibold text-danger hover:underline"
-              >
-                Leave this Secret Santa
-              </ActionButton>
-            </div>
-          )}
+          <CopyInviteLink code={exchange.inviteCode} />
         </section>
       )}
 
-      <section className="mt-6">
-        <h2 className="font-semibold">
-          Who&apos;s in <span className="font-normal text-muted">({participants.length})</span>
-        </h2>
-        {participants.length === 0 ? (
-          <p className="mt-2 text-sm text-dim">Nobody yet.</p>
-        ) : (
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {participants.map((p) => (
-              <li key={p.userId} className="rounded-full border border-line bg-surface px-3 py-1 text-sm">
-                {p.name} · <InstagramLink handle={p.instagram} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <SantaCalendar
+        code={exchange.inviteCode}
+        days={views}
+        meId={user.id}
+        isOrganizer={isOrganizer}
+        budget={exchange.budget}
+        today={todayKey()}
+      />
+
+      <p className="mt-6 text-center text-sm text-dim">
+        Your Secret Santa sees your wishlist.{" "}
+        <Link href="/profile" className="font-semibold text-gift-ink hover:underline">
+          Edit your wishlist
+        </Link>
+      </p>
 
       {isOrganizer && (
-        <div className="mt-10 border-t border-line pt-4">
+        <div className="mt-10 border-t border-line pt-4 text-center">
           <ActionButton
-            action="delete"
-            code={exchange.inviteCode}
-            confirmText={`Delete “${exchange.name}” for everyone? This can't be undone.`}
+            action="deleteExchange"
+            target={exchange.inviteCode}
+            confirmText={`Delete “${exchange.name}” and all its days for everyone? This can't be undone.`}
             className="text-sm font-semibold text-danger hover:underline"
           >
             Delete this Secret Santa
