@@ -9,6 +9,26 @@ A Secret Santa for a group of climbing friends.
 
 If someone drops out after a day's draw, the organizer resets that day, the person leaves, and the organizer draws again.
 
+## Gift ideas
+
+Once names are drawn, each Santa can tap **Suggest gift ideas** under their match:
+
+- **Picked for climbers.** Ideas come from a built-in catalog (`src/lib/gifts/catalog.ts`):
+  climbing gear, books and, always, at least one piece from
+  [Scavenger](https://madebyscavenger.com), who make things from retired climbing rope.
+- **Gym gift cards in your city.** The organizer sets the city; London, Bristol, Exeter,
+  Liverpool, Plymouth, Manchester, Sheffield, Leeds, Nottingham and Birmingham have real gyms
+  listed (`src/lib/gifts/gyms.ts`), other cities get a "gym near you" search.
+- **Nobody in a circle gets the same idea.** An idea goes to one Santa per day.
+- **Personal.** Ideas use the recipient's climbing style, level, wishlist and what they already
+  have (set on the profile page) and the budget.
+- **Free AI, with a fallback.** Cloudflare Workers AI (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`)
+  picks from the catalog, writes why each fits, and adds one idea of its own. It's free up to
+  10,000 neurons a day (roughly 60 rounds of ideas). If that runs out, the catalog's own ranking
+  is used instead.
+- **Your own AI.** "Ask your own AI instead" gives a ready prompt (no names) for ChatGPT,
+  Claude, Meta AI or any other assistant.
+
 ## Why there's no "Sign in with Instagram"
 
 In December 2024 Meta shut down Instagram sign-in for personal accounts (the Basic Display API). What's left only works for Business and Creator accounts, and until Meta reviews the app, only people added as testers can use it. So everyone enters their Instagram handle when they create an account instead. It is shown to the people on the same days and to their Secret Santa.
@@ -46,3 +66,11 @@ npm run deploy    # build and deploy to Cloudflare
 - For `npm run preview`, copy those three values into a gitignored `.dev.vars`.
 - The live domain must be listed under trusted domains in Neon Auth.
 - Cache Components are off in `next.config.ts`, because the adapter can't serve them yet.
+
+## The goat
+
+A Christmas mountain goat walks along the bottom of every page, bleats now and then, and does a trick about once a minute (rock top-out, a failed V3, a deckchair with a Tenzing and a TREK bar, an approach run, a dyno, chalking up, and a hypnotic stare from the corner). It never covers the page: only the goat itself takes clicks, and anyone can hide it from the footer. People with reduced motion turned on get a goat that stands still.
+
+Clicking the goat opens a menu to report a bug, send an idea or a message, or ask for their own AI agent to be connected. Messages are saved in the `feedback` table and shown at `/feedback` to the emails in `ADMIN_EMAILS`. If `RESEND_API_KEY` and `FEEDBACK_EMAIL` are set, each message is also emailed to `FEEDBACK_EMAIL` through [Resend](https://resend.com). Without your own domain, Resend only delivers to the address the Resend account was created with.
+
+In development, `?goat=<trick>` (rock, boulder, chair, sprint, dyno, chalk, stare) runs that trick after two seconds.

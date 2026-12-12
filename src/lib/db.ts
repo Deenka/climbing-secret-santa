@@ -1,5 +1,7 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import type { Pair } from "@/lib/draw";
+import type { ClimbingStyle, Level } from "@/lib/gifts/catalog";
+import type { Suggestion } from "@/lib/gifts/recommend";
 
 /** SQL for the Neon Postgres database. Server-side only. */
 
@@ -25,7 +27,14 @@ export interface Profile {
   name: string;
   instagram: string;
   wishlist: string;
+  /** What they climb (ids from CLIMBING_STYLES), for gift ideas. */
+  styles: ClimbingStyle[];
+  level: Level | "";
+  /** Gear they already have or don't want. */
+  hasAlready: string;
 }
+
+const PROFILE_COLUMNS = "user_id, name, instagram, wishlist, styles, level, has_already";
 
 function toProfile(row: Row): Profile {
   return {
@@ -33,11 +42,14 @@ function toProfile(row: Row): Profile {
     name: row.name as string,
     instagram: row.instagram as string,
     wishlist: row.wishlist as string,
+    styles: ((row.styles as string[] | null) ?? []) as ClimbingStyle[],
+    level: ((row.level as string | null) ?? "") as Level | "",
+    hasAlready: (row.has_already as string | null) ?? "",
   };
 }
 
 export async function fetchProfile(userId: string): Promise<Profile | undefined> {
-  const rows = await sql()`SELECT user_id, name, instagram, wishlist FROM profiles WHERE user_id = ${userId}`;
+  const rows = await sql().query(`SELECT ${PROFILE_COLUMNS} FROM profiles WHERE user_id = $1`, [userId]);
   return rows[0] ? toProfile(rows[0]) : undefined;
 }
 
@@ -51,10 +63,12 @@ export async function instagramTaken(instagram: string, exceptUserId = ""): Prom
 export async function saveProfile(profile: Profile): Promise<boolean> {
   try {
     await sql()`
-      INSERT INTO profiles (user_id, name, instagram, wishlist)
-      VALUES (${profile.userId}, ${profile.name}, ${profile.instagram}, ${profile.wishlist})
+      INSERT INTO profiles (user_id, name, instagram, wishlist, styles, level, has_already)
+      VALUES (${profile.userId}, ${profile.name}, ${profile.instagram}, ${profile.wishlist},
+              ${profile.styles}, ${profile.level}, ${profile.hasAlready})
       ON CONFLICT (user_id)
-        DO UPDATE SET name = EXCLUDED.name, instagram = EXCLUDED.instagram, wishlist = EXCLUDED.wishlist`;
+        DO UPDATE SET name = EXCLUDED.name, instagram = EXCLUDED.instagram, wishlist = EXCLUDED.wishlist,
+                      styles = EXCLUDED.styles, level = EXCLUDED.level, has_already = EXCLUDED.has_already`;
     return true;
   } catch (error) {
     if (isUniqueViolation(error)) return false;
@@ -69,6 +83,8 @@ export interface Exchange {
   inviteCode: string;
   name: string;
   budget: string;
+  /** Where the group climbs, for gym gift card ideas. */
+  city: string;
   organizerId: string;
 }
 
@@ -85,25 +101,26 @@ function toExchange(row: Row): Exchange {
     inviteCode: row.invite_code as string,
     name: row.name as string,
     budget: row.budget as string,
+    city: (row.city as string | null) ?? "",
     organizerId: row.organizer_id as string,
   };
 }
 
 export async function insertExchange(input: Omit<Exchange, "id">): Promise<void> {
   await sql()`
-    INSERT INTO exchanges (invite_code, name, budget, organizer_id)
-    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.organizerId})`;
+    INSERT INTO exchanges (invite_code, name, budget, city, organizer_id)
+    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.city}, ${input.organizerId})`;
 }
 
 export async function fetchExchangeByCode(code: string): Promise<Exchange | undefined> {
-  const rows = await sql()`SELECT id, invite_code, name, budget, organizer_id FROM exchanges WHERE invite_code = ${code}`;
+  const rows = await sql()`SELECT id, invite_code, name, budget, city, organizer_id FROM exchanges WHERE invite_code = ${code}`;
   return rows[0] ? toExchange(rows[0]) : undefined;
 }
 
 /** Exchanges the user organizes or has joined a day of, newest first. */
 export async function fetchUserExchanges(userId: string): Promise<ExchangeSummary[]> {
   const rows = await sql()`
-    SELECT e.id, e.invite_code, e.name, e.budget, e.organizer_id,
+    SELECT e.id, e.invite_code, e.name, e.budget, e.city, e.organizer_id,
       (SELECT count(*)::int FROM santa_days d WHERE d.exchange_id = e.id) AS day_count,
       (SELECT to_char(min(d.day), 'YYYY-MM-DD') FROM santa_days d
         WHERE d.exchange_id = e.id AND d.day >= current_date) AS next_day,
@@ -222,7 +239,7 @@ export async function fetchDayParticipantIds(dayId: string): Promise<string[]> {
 /** The person this giver buys for on a day. Only ever looked up for the signed-in giver. */
 export async function fetchRecipient(dayId: string, giverId: string): Promise<Profile | undefined> {
   const rows = await sql()`
-    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist
+    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already
     FROM assignments a JOIN profiles pr ON pr.user_id = a.receiver_id
     WHERE a.day_id = ${dayId}::uuid AND a.giver_id = ${giverId}`;
   return rows[0] ? toProfile(rows[0]) : undefined;
@@ -270,4 +287,150 @@ export async function resetDraw(dayId: string, organizerId: string): Promise<boo
         AND e.organizer_id = ${organizerId}`,
   ]);
   return reset.length === 1;
+}
+
+/** Sets where the group climbs. Organizer only. */
+export async function updateExchangeCity(exchangeId: string, organizerId: string, city: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE exchanges SET city = ${city}
+    WHERE id = ${exchangeId}::uuid AND organizer_id = ${organizerId} RETURNING id`;
+  return rows.length > 0;
+}
+
+/* ---------- Gift ideas ---------- */
+
+export interface StoredIdea extends Suggestion {
+  chosen: boolean;
+}
+
+/**
+ * Everything needed to suggest gifts for a giver on a day, or undefined if
+ * they don't have a match there. Never returns who anyone else drew.
+ */
+export async function fetchGiftContext(
+  dayId: string,
+  giverId: string,
+): Promise<{ recipient: Profile; budget: string; city: string } | undefined> {
+  const rows = await sql()`
+    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already, e.budget, e.city
+    FROM assignments a
+    JOIN profiles pr ON pr.user_id = a.receiver_id
+    JOIN santa_days d ON d.id = a.day_id
+    JOIN exchanges e ON e.id = d.exchange_id
+    WHERE a.day_id = ${dayId}::uuid AND a.giver_id = ${giverId}`;
+  const row = rows[0];
+  return row ? { recipient: toProfile(row), budget: row.budget as string, city: row.city as string } : undefined;
+}
+
+/** Every idea already suggested on a day, to anyone. Titles only: no names. */
+export async function fetchDayIdeaIndex(dayId: string, giverId: string): Promise<{ key: string; title: string; mine: boolean }[]> {
+  const rows = await sql()`SELECT idea_key, title, giver_id FROM gift_ideas WHERE day_id = ${dayId}::uuid`;
+  return rows.map((row) => ({ key: row.idea_key as string, title: row.title as string, mine: row.giver_id === giverId }));
+}
+
+/** The ideas suggested to one giver on a day, oldest first. */
+export async function fetchMyIdeas(dayId: string, giverId: string): Promise<StoredIdea[]> {
+  const rows = await sql()`
+    SELECT idea_key, title, why, price, url, source, chosen FROM gift_ideas
+    WHERE day_id = ${dayId}::uuid AND giver_id = ${giverId}
+    ORDER BY created_at, idea_key`;
+  return rows.map((row) => ({
+    key: row.idea_key as string,
+    title: row.title as string,
+    why: row.why as string,
+    price: row.price === null ? null : Number(row.price),
+    url: (row.url as string | null) ?? null,
+    source: row.source as "catalog" | "ai",
+    chosen: row.chosen as boolean,
+  }));
+}
+
+/**
+ * Saves new ideas for a giver. An idea someone else on the day already got
+ * is skipped (UNIQUE (day_id, idea_key)), so two Santas never share one.
+ * Returns how many were saved.
+ */
+export async function insertGiftIdeas(dayId: string, giverId: string, ideas: Suggestion[]): Promise<number> {
+  if (ideas.length === 0) return 0;
+  const rows = await sql()`
+    INSERT INTO gift_ideas (day_id, giver_id, idea_key, title, why, price, url, source)
+    SELECT ${dayId}::uuid, ${giverId}, i.key, i.title, i.why, i.price, i.url, i.source
+    FROM unnest(
+      ${ideas.map((i) => i.key)}::text[], ${ideas.map((i) => i.title)}::text[], ${ideas.map((i) => i.why)}::text[],
+      ${ideas.map((i) => i.price)}::numeric[], ${ideas.map((i) => i.url)}::text[], ${ideas.map((i) => i.source)}::text[]
+    ) AS i(key, title, why, price, url, source)
+    WHERE EXISTS (SELECT 1 FROM assignments a WHERE a.day_id = ${dayId}::uuid AND a.giver_id = ${giverId})
+    ON CONFLICT DO NOTHING
+    RETURNING idea_key`;
+  return rows.length;
+}
+
+/** Marks one of the giver's ideas as the one they'll buy (or clears it when `key` is null). */
+export async function chooseGiftIdea(dayId: string, giverId: string, key: string | null): Promise<boolean> {
+  const [, chosen] = await sql().transaction([
+    sql()`UPDATE gift_ideas SET chosen = false WHERE day_id = ${dayId}::uuid AND giver_id = ${giverId} AND chosen`,
+    sql()`
+      UPDATE gift_ideas SET chosen = true
+      WHERE day_id = ${dayId}::uuid AND giver_id = ${giverId} AND idea_key = ${key ?? ""}
+      RETURNING idea_key`,
+  ]);
+  return key === null || chosen.length > 0;
+}
+
+/* ---------- Feedback sent through the goat ---------- */
+
+export const FEEDBACK_KINDS = ["bug", "idea", "message", "agent"] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+
+export interface Feedback {
+  id: string;
+  kind: FeedbackKind;
+  message: string;
+  contact: string;
+  page: string;
+  userName: string;
+  userEmail: string;
+  createdAt: string;
+}
+
+export async function insertFeedback(input: {
+  kind: FeedbackKind;
+  message: string;
+  contact: string;
+  page: string;
+  userId: string | null;
+  userName: string;
+  userEmail: string;
+}): Promise<void> {
+  await sql()`
+    INSERT INTO feedback (kind, message, contact, page, user_id, user_name, user_email)
+    VALUES (${input.kind}, ${input.message}, ${input.contact}, ${input.page}, ${input.userId}, ${input.userName}, ${input.userEmail})`;
+}
+
+/** How many messages arrived in the last `minutes`, from this user or from anyone signed out. */
+export async function recentFeedbackCount(userId: string | null, minutes: number): Promise<number> {
+  const rows = userId
+    ? await sql()`SELECT count(*)::int AS n FROM feedback WHERE user_id = ${userId} AND created_at > now() - make_interval(mins => ${minutes})`
+    : await sql()`SELECT count(*)::int AS n FROM feedback WHERE user_id IS NULL AND created_at > now() - make_interval(mins => ${minutes})`;
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function fetchFeedback(limit = 200): Promise<Feedback[]> {
+  const rows = await sql()`
+    SELECT id::text, kind, message, contact, page, user_name, user_email, created_at
+    FROM feedback ORDER BY created_at DESC LIMIT ${limit}`;
+  return rows.map((row) => ({
+    id: String(row.id),
+    kind: row.kind as FeedbackKind,
+    message: String(row.message),
+    contact: String(row.contact),
+    page: String(row.page),
+    userName: String(row.user_name),
+    userEmail: String(row.user_email),
+    createdAt: new Date(row.created_at as string).toISOString(),
+  }));
+}
+
+export async function deleteFeedback(id: string): Promise<void> {
+  await sql()`DELETE FROM feedback WHERE id = ${id}::uuid`;
 }

@@ -3,6 +3,8 @@ import { Geist, Mountains_of_Christmas } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Garland } from "@/components/Garland";
+import { GoatSlot } from "@/components/goat/GoatSlot";
+import { GoatToggle } from "@/components/goat/GoatToggle";
 import { UserMenu } from "@/components/UserMenu";
 import "./globals.css";
 
@@ -35,9 +37,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Garland />
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">{children}</main>
-        <footer className="mx-auto w-full max-w-5xl px-4 py-6 text-center text-xs text-muted">
+        {/* Bottom padding leaves room for the goat walking along the bottom edge. */}
+        <footer className="mx-auto w-full max-w-5xl px-4 pt-6 pb-24 text-center text-xs text-muted">
           ❄️ Names are drawn at random for each day. Nobody, not even the organizer, can see who drew whom.
+          <div className="mt-2">
+            <GoatToggle />
+          </div>
         </footer>
+        <Suspense fallback={null}>
+          <GoatSlot />
+        </Suspense>
       </body>
     </html>
   );

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { saveProfileAction } from "@/app/actions";
 import { card, errorBox, inputClass, noticeBox, primaryButton } from "@/components/ui";
 import type { Profile } from "@/lib/db";
+import { CLIMBING_STYLES, LEVELS } from "@/lib/gifts/catalog";
 
 export function ProfileForm({ profile, defaultName, next }: { profile?: Profile; defaultName: string; next: string }) {
   const [state, action, pending] = useActionState(saveProfileAction, null);
@@ -39,6 +40,50 @@ export function ProfileForm({ profile, defaultName, next }: { profile?: Profile;
           maxLength={1000}
           defaultValue={typed?.wishlist ?? profile?.wishlist ?? ""}
           placeholder="Chalk bag, size 41 climbing socks, guidebook for Font… or “surprise me!”"
+          className={inputClass}
+        />
+      </label>
+
+      <fieldset className="mt-5">
+        <legend className="text-sm font-medium">
+          What do you climb? <span className="font-normal text-muted">(helps your Santa pick a gift)</span>
+        </legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {CLIMBING_STYLES.map((style) => (
+            <label
+              key={style.id}
+              className="flex cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-fill/40 px-3 py-1.5 text-sm has-[:checked]:border-gift has-[:checked]:bg-gift-soft has-[:checked]:text-gift-ink"
+            >
+              <input
+                type="checkbox"
+                name="styles"
+                value={style.id}
+                defaultChecked={typed ? (typed.styles ?? "").split(",").includes(style.id) : profile?.styles.includes(style.id)}
+                className="accent-[var(--color-gift)]"
+              />
+              {style.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label className="mt-4 block text-sm font-medium">
+        How much do you climb? <span className="font-normal text-muted">(optional)</span>
+        <select name="level" defaultValue={typed?.level ?? profile?.level ?? ""} className={inputClass}>
+          <option value="">Rather not say</option>
+          {LEVELS.map((level) => (
+            <option key={level.id} value={level.id}>
+              {level.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="mt-4 block text-sm font-medium">
+        Already have / don&apos;t want <span className="font-normal text-muted">(optional)</span>
+        <input
+          name="hasAlready"
+          maxLength={500}
+          defaultValue={typed?.hasAlready ?? profile?.hasAlready ?? ""}
+          placeholder="Got a hangboard and brushes; no more chalk bags please"
           className={inputClass}
         />
       </label>

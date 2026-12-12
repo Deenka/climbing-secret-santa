@@ -15,9 +15,14 @@ import {
   joinDay,
   leaveDay,
   resetDraw,
+  chooseGiftIdea,
+  fetchGiftContext,
   saveDraw,
   saveProfile,
+  updateExchangeCity,
 } from "@/lib/db";
+import { CLIMBING_STYLES, LEVELS, type ClimbingStyle, type Level } from "@/lib/gifts/catalog";
+import { suggestGifts } from "@/lib/gifts/suggest";
 import { drawPairs, MIN_PARTICIPANTS, newInviteCode, normalizeInstagram } from "@/lib/draw";
 import { safeNext } from "@/lib/paths";
 
@@ -56,14 +61,24 @@ export async function createExchangeAction(_previous: FormResult, formData: Form
   if (!name) return fail("Give it a name, e.g. “Crag crew 2026”.");
 
   const inviteCode = newInviteCode();
-  await insertExchange({ inviteCode, name, budget: field(formData, "budget", 40), organizerId: user.id });
+  await insertExchange({
+    inviteCode,
+    name,
+    budget: field(formData, "budget", 40),
+    city: field(formData, "city", 60),
+    organizerId: user.id,
+  });
   redirect(`/s/${inviteCode}`);
 }
 
 /** Saves the signed-in user's name, Instagram handle and wishlist. */
 export async function saveProfileAction(_previous: FormResult, formData: FormData): Promise<FormResult> {
   const user = await getUser();
-  const fail = (error: string): FormResult => ({ error, values: typed(formData) });
+  // Checkboxes send several "styles" values; keep them all so the form can tick them again.
+  const fail = (error: string): FormResult => ({
+    error,
+    values: { ...typed(formData), styles: formData.getAll("styles").join(",") },
+  });
   if (!user) return fail(SIGN_IN_FIRST);
 
   const name = field(formData, "name", 60);
@@ -72,7 +87,20 @@ export async function saveProfileAction(_previous: FormResult, formData: FormDat
   if (!instagram) return fail("Enter your Instagram handle, e.g. @boulder.bea.");
 
   const isNew = !(await fetchProfile(user.id));
-  const saved = await saveProfile({ userId: user.id, name, instagram, wishlist: field(formData, "wishlist", 1000) });
+  const styleIds = new Set<string>(CLIMBING_STYLES.map((style) => style.id));
+  const styles = formData.getAll("styles").filter((s): s is ClimbingStyle => typeof s === "string" && styleIds.has(s));
+  const levelValue = field(formData, "level", 20);
+  const level = (LEVELS.some((option) => option.id === levelValue) ? levelValue : "") as Level | "";
+
+  const saved = await saveProfile({
+    userId: user.id,
+    name,
+    instagram,
+    wishlist: field(formData, "wishlist", 1000),
+    styles,
+    level,
+    hasAlready: field(formData, "hasAlready", 500),
+  });
   if (!saved) return fail(`@${instagram} is already linked to another account.`);
 
   // Someone finishing their profile goes on to wherever they were heading.
@@ -164,4 +192,47 @@ export async function deleteExchangeAction(code: string): Promise<FormState> {
   if (!exchange) return NOT_FOUND;
   if (!(await deleteExchange(exchange.id, user.id))) return { error: "Only the organizer can delete it." };
   redirect("/");
+}
+
+/* ---------- Gift ideas ---------- */
+
+/**
+ * Suggests a new round of gift ideas for the signed-in Santa's match on a
+ * day. Uses Workers AI when it's available and the catalog otherwise; ideas
+ * already given to another Santa that day are never repeated.
+ */
+export async function suggestGiftsAction(dayId: string): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return { error: SIGN_IN_FIRST };
+  const context = isUuid(dayId) ? await fetchGiftContext(dayId, user.id) : undefined;
+  if (!context) return { error: "Gift ideas appear once names are drawn for this day." };
+
+  const outcome = await suggestGifts(dayId, user.id, context);
+  if (outcome.error) return { error: outcome.error };
+  refresh();
+  return null;
+}
+
+/** Marks the idea the Santa will buy, or clears it when `key` is null. */
+export async function chooseGiftAction(dayId: string, key: string | null): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return { error: SIGN_IN_FIRST };
+  if (!isUuid(dayId) || (key !== null && typeof key !== "string")) return DAY_NOT_FOUND;
+  if (!(await chooseGiftIdea(dayId, user.id, key))) return { error: "That idea isn't on your list." };
+  refresh();
+  return null;
+}
+
+/** Sets the city the group climbs in. Organizer only. */
+export async function updateCityAction(code: string, _previous: FormResult, formData: FormData): Promise<FormResult> {
+  const user = await getUser();
+  const fail = (error: string): FormResult => ({ error, values: typed(formData) });
+  if (!user) return fail(SIGN_IN_FIRST);
+  const exchange = typeof code === "string" ? await fetchExchangeByCode(code) : undefined;
+  if (!exchange) return fail(NOT_FOUND.error);
+  if (!(await updateExchangeCity(exchange.id, user.id, field(formData, "city", 60)))) {
+    return fail("Only the organizer can change the city.");
+  }
+  refresh();
+  return { notice: "Saved." };
 }

@@ -50,3 +50,51 @@ CREATE TABLE IF NOT EXISTS assignments (
   FOREIGN KEY (day_id, giver_id) REFERENCES participants (day_id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (day_id, receiver_id) REFERENCES participants (day_id, user_id) ON DELETE CASCADE
 );
+
+-- Where the group climbs, used for gym gift card ideas.
+ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT '';
+
+-- What someone climbs, so gift ideas fit them. All optional.
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS styles text[] NOT NULL DEFAULT '{}';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS level text NOT NULL DEFAULT '';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS has_already text NOT NULL DEFAULT '';
+
+-- Gift ideas suggested to each Santa for a day. An idea is suggested to only
+-- one Santa per day, so people in the same circle don't buy the same thing.
+-- A Santa marks one idea as "I'll get this". Resetting the draw deletes the
+-- assignments, and these ideas with them.
+CREATE TABLE IF NOT EXISTS gift_ideas (
+  day_id     uuid NOT NULL,
+  giver_id   text NOT NULL,
+  idea_key   text NOT NULL,
+  title      text NOT NULL,
+  why        text NOT NULL DEFAULT '',
+  price      numeric,
+  url        text,
+  source     text NOT NULL DEFAULT 'catalog',
+  chosen     boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (day_id, giver_id, idea_key),
+  UNIQUE (day_id, idea_key),
+  FOREIGN KEY (day_id, giver_id) REFERENCES assignments (day_id, giver_id) ON DELETE CASCADE
+);
+
+-- Each Santa picks at most one idea per day.
+CREATE UNIQUE INDEX IF NOT EXISTS gift_ideas_one_choice ON gift_ideas (day_id, giver_id) WHERE chosen;
+
+-- Messages sent through the goat: bug reports, ideas, notes to the organizer
+-- of the app, and requests to connect someone's own AI agent. Only people
+-- listed in ADMIN_EMAILS can read them, on /feedback.
+CREATE TABLE IF NOT EXISTS feedback (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind       text NOT NULL CHECK (kind IN ('bug', 'idea', 'message', 'agent')),
+  message    text NOT NULL,
+  contact    text NOT NULL DEFAULT '',
+  page       text NOT NULL DEFAULT '',
+  user_id    text,
+  user_name  text NOT NULL DEFAULT '',
+  user_email text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created_at DESC);

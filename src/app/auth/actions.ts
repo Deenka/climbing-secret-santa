@@ -75,7 +75,7 @@ export async function signUpAction(_previous: AuthFormState, formData: FormData)
   // If this fails (say the handle was taken a moment ago), the app asks for
   // the handle again on the profile page after the first sign-in.
   const userId = (data as { user?: { id?: string } } | null)?.user?.id;
-  if (userId) await saveProfile({ userId, name, instagram, wishlist: "" });
+  if (userId) await saveProfile({ userId, name, instagram, wishlist: "", styles: [], level: "", hasAlready: "" });
 
   // With "verify at sign-up" on, Neon Auth has already emailed a code and the
   // new account gets no session token until it is entered.

@@ -6,7 +6,9 @@ import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { SantaCalendar, type DayView } from "@/components/SantaCalendar";
 import { card, primaryButton, secondaryButton } from "@/components/ui";
 import { getUser } from "@/lib/auth/server";
-import { fetchDays, fetchExchangeByCode, fetchRecipient } from "@/lib/db";
+import { CityForm } from "@/components/CityForm";
+import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchMyIdeas, fetchRecipient } from "@/lib/db";
+import { buildOwnAiPrompt } from "@/lib/gifts/recommend";
 import { requireProfile } from "@/lib/profile";
 
 export const metadata: Metadata = { title: "Secret Santa" };
@@ -44,7 +46,8 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
         {exchange.name}
       </h1>
       <p className="mt-2 text-dim">
-        {exchange.budget ? `Budget ${exchange.budget} · ` : ""}Pick the days you&apos;re climbing and join the draw
+        {exchange.budget ? `Budget ${exchange.budget} · ` : ""}
+        {exchange.city ? `📍 ${exchange.city} · ` : ""}Pick the days you&apos;re climbing and join the draw
       </p>
     </div>
   );
@@ -74,11 +77,25 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
   const isOrganizer = exchange.organizerId === user.id;
   const days = await fetchDays(exchange.id);
   const views: DayView[] = await Promise.all(
-    days.map(async (day) =>
-      day.drawn && day.participants.some((p) => p.userId === user.id)
-        ? { ...day, recipient: await fetchRecipient(day.id, user.id) }
-        : day,
-    ),
+    days.map(async (day): Promise<DayView> => {
+      if (!day.drawn || !day.participants.some((p) => p.userId === user.id)) return day;
+      const [recipient, ideas, index] = await Promise.all([
+        fetchRecipient(day.id, user.id),
+        fetchMyIdeas(day.id, user.id),
+        fetchDayIdeaIndex(day.id, user.id),
+      ]);
+      if (!recipient) return day;
+      const ownAiPrompt = buildOwnAiPrompt(
+        {
+          recipient,
+          budget: exchange.budget,
+          city: exchange.city,
+          takenKeys: new Set(index.map((idea) => idea.key)),
+        },
+        index.filter((idea) => !idea.mine).map((idea) => idea.title),
+      );
+      return { ...day, recipient, ideas, ownAiPrompt };
+    }),
   );
 
   return (
@@ -93,6 +110,7 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
             are matched for it.
           </p>
           <CopyInviteLink code={exchange.inviteCode} />
+          <CityForm code={exchange.inviteCode} city={exchange.city} />
         </section>
       )}
 

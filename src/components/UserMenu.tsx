@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signOutAction } from "@/app/auth/actions";
+import { isAdmin } from "@/lib/admin";
 import { getUser } from "@/lib/auth/server";
 
 const link = "rounded-md px-3 py-1.5 text-dim hover:bg-fill hover:text-ink";
@@ -18,6 +19,11 @@ export async function UserMenu() {
 
   return (
     <form action={signOutAction} className="flex items-center gap-1">
+      {isAdmin(user) && (
+        <Link href="/feedback" className={link} title="Goat inbox">
+          🐐 Inbox
+        </Link>
+      )}
       <Link href="/profile" className={`${link} max-w-40 truncate`}>
         {user.name}
       </Link>

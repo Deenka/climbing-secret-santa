@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { InstagramLink } from "@/components/InstagramLink";
 import type { Profile } from "@/lib/db";
+import { CLIMBING_STYLES, LEVELS } from "@/lib/gifts/catalog";
 
 /** Your match, hidden until you tap, so nobody reads it over your shoulder. */
-export function RevealMatch({ recipient, budget }: { recipient: Profile; budget: string }) {
+export function RevealMatch({ recipient, budget, children }: { recipient: Profile; budget: string; children?: ReactNode }) {
   const [shown, setShown] = useState(false);
 
   if (!shown) {
@@ -33,7 +34,19 @@ export function RevealMatch({ recipient, budget }: { recipient: Profile; budget:
         <p className="text-sm font-medium text-dim">Their wishlist</p>
         <p className="mt-1 whitespace-pre-wrap">{recipient.wishlist || "Nothing yet. Check back later, or surprise them!"}</p>
       </div>
+      {(recipient.styles.length > 0 || recipient.level) && (
+        <p className="mt-3 text-sm text-dim">
+          🧗{" "}
+          {[
+            recipient.styles.map((id) => CLIMBING_STYLES.find((style) => style.id === id)?.label ?? id).join(", "),
+            LEVELS.find((level) => level.id === recipient.level)?.label,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       {budget && <p className="mt-4 text-sm text-dim">Budget: {budget}</p>}
+      {children}
       <button type="button" onClick={() => setShown(false)} className="mt-4 text-sm font-semibold text-gift-ink hover:underline">
         Hide
       </button>

@@ -18,6 +18,10 @@ export function CreateExchangeForm() {
         Budget <span className="font-normal text-muted">(optional)</span>
         <input name="budget" maxLength={40} defaultValue={typed?.budget} placeholder="£20" className={inputClass} />
       </label>
+      <label className="mt-4 block text-sm font-medium">
+        City you climb in <span className="font-normal text-muted">(for gym gift card ideas)</span>
+        <input name="city" maxLength={60} defaultValue={typed?.city} placeholder="London" className={inputClass} />
+      </label>
 
       {state && "error" in state && (
         <p role="alert" className={`${errorBox} mt-4`}>

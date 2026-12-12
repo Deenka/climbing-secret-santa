@@ -3,15 +3,20 @@
 import { useMemo, useState, useTransition } from "react";
 import { addDayAction } from "@/app/actions";
 import { ActionButton } from "@/components/ActionButton";
+import { GiftIdeas } from "@/components/GiftIdeas";
 import { InstagramLink } from "@/components/InstagramLink";
 import { RevealMatch } from "@/components/RevealMatch";
 import { errorBox, formatDate, primaryButton, secondaryButton } from "@/components/ui";
-import type { Profile, SantaDay } from "@/lib/db";
+import type { Profile, SantaDay, StoredIdea } from "@/lib/db";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
 
 export interface DayView extends SantaDay {
   /** Who the viewer buys for on this day, once names are drawn and if they joined. */
   recipient?: Profile;
+  /** Gift ideas suggested to the viewer for this day's match. */
+  ideas?: StoredIdea[];
+  /** A prompt the viewer can paste into their own AI assistant. */
+  ownAiPrompt?: string;
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -220,7 +225,9 @@ function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: stri
 
       {day.drawn && day.recipient && (
         <div className="mt-4">
-          <RevealMatch recipient={day.recipient} budget={budget} />
+          <RevealMatch recipient={day.recipient} budget={budget}>
+            <GiftIdeas dayId={day.id} ideas={day.ideas ?? []} ownAiPrompt={day.ownAiPrompt ?? ""} />
+          </RevealMatch>
         </div>
       )}
 

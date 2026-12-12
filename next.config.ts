@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
+// Gives `next dev` the Cloudflare bindings from wrangler.jsonc (Workers AI).
+initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   // Cache Components and partial prefetching stay off: the Cloudflare adapter
