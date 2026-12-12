@@ -3,13 +3,17 @@
  * drawn with its base on the bottom edge. Sizes are exported so the engine
  * knows where the goat can stand.
  */
-export type PropKind = "rock" | "boulder" | "chair";
+export type PropKind = "rock" | "boulder" | "chair" | "gift" | "tree" | "hangboard";
 
 export const PROP_SIZE: Record<PropKind, { width: number; height: number; standY?: number }> = {
   // standY: how high the goat's hooves are when it stands on top.
   rock: { width: 104, height: 58, standY: 50 },
   boulder: { width: 74, height: 124 },
   chair: { width: 96, height: 62 },
+  gift: { width: 58, height: 46, standY: 44 },
+  tree: { width: 72, height: 112 },
+  // standY here: where the goat's hooves are while it hangs off the board.
+  hangboard: { width: 92, height: 124, standY: 58 },
 };
 
 export function GoatProp({ kind }: { kind: PropKind }) {
@@ -19,6 +23,9 @@ export function GoatProp({ kind }: { kind: PropKind }) {
       {kind === "rock" && <Rock />}
       {kind === "boulder" && <Boulder />}
       {kind === "chair" && <Chair />}
+      {kind === "gift" && <Gift />}
+      {kind === "tree" && <Tree />}
+      {kind === "hangboard" && <Hangboard />}
     </svg>
   );
 }
@@ -77,6 +84,55 @@ function Chair() {
       <rect x={79} y={32} width={14} height={6} rx={1.5} fill="#e0a43a" />
       <text x={86} y={36.6} fontSize={3.6} fontWeight={800} textAnchor="middle" fill="#5a2d0c">
         TREK
+      </text>
+    </g>
+  );
+}
+
+function Gift() {
+  return (
+    <g>
+      <rect x={2} y={14} width={54} height={32} rx={3} fill="#d42f3a" />
+      <rect x={0} y={10} width={58} height={9} rx={2} fill="#b8212c" />
+      <rect x={25} y={10} width={8} height={36} fill="#ffc94d" />
+      <path d="M29 10 q-14 -14 -16 -4 q2 6 16 4z M29 10 q14 -14 16 -4 q-2 6 -16 4z" fill="#ffc94d" />
+    </g>
+  );
+}
+
+function Tree() {
+  return (
+    <g>
+      <rect x={31} y={96} width={10} height={16} fill="#8b5a2b" />
+      <path d="M36 14 L66 98 H6Z" fill="#1f7a4d" />
+      <path d="M36 14 L58 66 H14Z" fill="#2a9560" />
+      <path d="M36 14 L50 42 H22Z" fill="#35ad70" />
+      <path d="M12 86 q24 -10 50 -4 M18 62 q18 -8 38 -2" fill="none" stroke="#ffc94d" strokeWidth={2} />
+      {[
+        [22, 80, "#d42f3a"],
+        [46, 74, "#6fb3ff"],
+        [30, 56, "#ffc94d"],
+        [44, 50, "#d42f3a"],
+        [56, 90, "#ffc94d"],
+      ].map(([x, y, c]) => (
+        <circle key={`${x}-${y}`} cx={x as number} cy={y as number} r={3.4} fill={c as string} />
+      ))}
+      <path className="goat-star" d="M36 2 l3.5 7 7.5 1 -5.5 5 1.5 7.5 -7 -3.8 -7 3.8 1.5 -7.5 -5.5 -5 7.5 -1z" fill="#ffd93b" />
+    </g>
+  );
+}
+
+function Hangboard() {
+  return (
+    <g>
+      <rect x={4} y={6} width={7} height={118} rx={2} fill="#8b5a2b" />
+      <rect x={81} y={6} width={7} height={118} rx={2} fill="#8b5a2b" />
+      <rect x={0} y={8} width={92} height={16} rx={4} fill="#c98f52" stroke="#8b5a2b" strokeWidth={1.5} />
+      {[14, 30, 54, 70].map((x) => (
+        <rect key={x} x={x} y={14} width={10} height={5} rx={2} fill="#7a4a1f" />
+      ))}
+      <text x={46} y={32} fontSize={6} fontWeight={700} textAnchor="middle" fill="#ffc94d">
+        20mm
       </text>
     </g>
   );

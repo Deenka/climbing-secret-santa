@@ -69,8 +69,16 @@ npm run deploy    # build and deploy to Cloudflare
 
 ## The goat
 
-A Christmas mountain goat walks along the bottom of every page, bleats now and then, and does a trick about once a minute (rock top-out, a failed V3, a deckchair with a Tenzing and a TREK bar, an approach run, a dyno, chalking up, and a hypnotic stare from the corner). It never covers the page: only the goat itself takes clicks, and anyone can hide it from the footer. People with reduced motion turned on get a goat that stands still.
+A Christmas mountain goat walks along the bottom of every page, bleats now and then, and does one of 20 tricks every 30 seconds, going through them all before repeating (rock top-out, a failed V3, a deckchair with a Tenzing and a TREK bar, a hangboard session, a present, a Christmas tree, a carol, a nap, a selfie, a 360 dyno, a hypnotic stare from the corner and more). It never covers the page: only the goat itself takes clicks, and anyone can hide it from the footer. People with reduced motion turned on get a goat that stands still. Some lines are spoken in a deep voice through the browser's built-in speech (only after the visitor has clicked somewhere, as browsers require); the black speaker button in the bottom-right corner mutes it, with a breaking heart and a "You don't wanna hear me anymore?" from the goat.
 
 Clicking the goat opens a menu to report a bug, send an idea or a message, or ask for their own AI agent to be connected. Messages are saved in the `feedback` table and shown at `/feedback` to the emails in `ADMIN_EMAILS`. If `RESEND_API_KEY` and `FEEDBACK_EMAIL` are set, each message is also emailed to `FEEDBACK_EMAIL` through [Resend](https://resend.com). Without your own domain, Resend only delivers to the address the Resend account was created with.
 
-In development, `?goat=<trick>` (rock, boulder, chair, sprint, dyno, chalk, stare) runs that trick after two seconds.
+In development, `?goat=<trick>` (rock, boulder, chair, sprint, dyno, chalk, stare, gift, tree, hangboard, headbutt, nap, selfie, carol, snow, moonwalk, hops, spin, beta, countdown) runs that trick after two seconds.
+
+### Chat with the goat (bring your own Claude key)
+
+In the goat's menu, the **🤖 Your AI** tab lets a visitor chat with Gruff, the goat, through their own Claude API key:
+
+- The key is kept only in that browser (sessionStorage, or localStorage if they tick "Remember on this device") and is sent only to `api.anthropic.com`, straight from the browser (`@anthropic-ai/sdk` with `dangerouslyAllowBrowser`). It never reaches this app's server, and chats aren't stored.
+- Model `claude-opus-5-5` at low effort, with server-side refusal fallbacks turned on. The goat's character, topics and safety rules are in `src/lib/goat-persona.ts`.
+- Without a key, the same character opens in Claude or ChatGPT with one click, or can be copied for Meta AI and others.

@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { GoatFace } from "@/components/goat/GoatFace";
 import { GoatMenu } from "@/components/goat/GoatMenu";
 import { GoatProp, PROP_SIZE, type PropKind } from "@/components/goat/GoatProps";
 import { GoatSprite, type GoatPose } from "@/components/goat/GoatSprite";
-import { useGoatHidden } from "@/components/goat/hidden";
+import { setGoatMuted, useGoatHidden, useGoatMuted } from "@/components/goat/hidden";
+import { playBleat, speak, stopSpeaking } from "@/components/goat/voice";
 
 /**
  * A Christmas mountain goat that wanders along the bottom edge of the
- * screen. It bleats now and then, and about once a minute it does a trick:
- * tops out on a rock, tries a V3, sits down with a Tenzing and a TREK bar,
- * sprints, dynos, chalks up, or walks to the edge and zooms into a big face
- * with hypnotic eyes in the corner. Props rise up next to it and the goat
- * always walks or jumps to them, so it never teleports.
+ * screen. It bleats now and then, and every 30 seconds it does one of 20
+ * tricks (a rock top-out, a failed V3, a deckchair with a Tenzing and a TREK
+ * bar, a hangboard session, a present, a Christmas tree, a carol, a nap, a
+ * selfie, a 360 dyno, a hypnotic stare from the corner and more), going
+ * through all of them before repeating. Props rise up next to it and the
+ * goat always walks or jumps to them, so it never teleports.
  *
  * Everything but the goat itself ignores clicks, so nothing on the page is
  * blocked. Clicking the goat bleats and opens a menu to report a bug, send
@@ -24,9 +26,10 @@ import { useGoatHidden } from "@/components/goat/hidden";
 const GOAT_WIDTH = 64;
 const WALK_SPEED = 55; // px per second
 const RUN_SPEED = 240;
-const FIRST_TRICK_MS = 15_000;
-const TRICK_EVERY_MS = 60_000;
+const FIRST_TRICK_MS = 10_000;
+const TRICK_EVERY_MS = 30_000;
 const EDGE = 6;
+const MUTE_SPACE = 48;
 
 const BLEATS = ["Baaa!", "Beeeh! 🎄", "Meh-eh-eh!", "Baaa-ho-ho! 🎅"];
 
@@ -45,51 +48,27 @@ export function Goat({ name, signedIn }: { name?: string; signedIn: boolean }) {
   return <GoatStage name={name} signedIn={signedIn} />;
 }
 
-/** A synthesised bleat: a buzzy tone with a fast wobble. */
-function playBleat() {
-  try {
-    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const voice = ctx.createOscillator();
-    voice.type = "sawtooth";
-    voice.frequency.setValueAtTime(420, now);
-    voice.frequency.linearRampToValueAtTime(340, now + 0.7);
-    const wobble = ctx.createOscillator();
-    wobble.frequency.value = 28;
-    const wobbleDepth = ctx.createGain();
-    wobbleDepth.gain.value = 45;
-    wobble.connect(wobbleDepth).connect(voice.frequency);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 1800;
-    const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0, now);
-    volume.gain.linearRampToValueAtTime(0.18, now + 0.05);
-    volume.gain.setValueAtTime(0.18, now + 0.45);
-    volume.gain.linearRampToValueAtTime(0, now + 0.75);
-    voice.connect(filter).connect(volume).connect(ctx.destination);
-    voice.start(now);
-    wobble.start(now);
-    voice.stop(now + 0.8);
-    wobble.stop(now + 0.8);
-    setTimeout(() => ctx.close(), 1200);
-  } catch {
-    // No audio available: the speech bubble is enough.
-  }
-}
-
 function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
   const goatRef = useRef<HTMLDivElement>(null);
   const [pose, setPose] = useState<GoatPose>("stand");
   const [facing, setFacing] = useState<1 | -1>(-1);
   const [bubble, setBubble] = useState<string | null>(null);
-  const [prop, setProp] = useState<{ kind: PropKind; x: number; up: boolean } | null>(null);
+  const [prop, setProp] = useState<{ kind: PropKind; x: number; up: boolean; shake?: boolean } | null>(null);
   const [chalk, setChalk] = useState(0);
+  const [effect, setEffect] = useState<{ kind: "snow" | "flash" | "notes" | "zzz"; id: number } | null>(null);
+  const [spin, setSpin] = useState(false);
   const [stare, setStare] = useState<{ side: "left" | "right"; big: boolean; bubble?: string } | null>(null);
   const [menu, setMenu] = useState<"left" | "right" | null>(null);
   const nameRef = useRef(name);
   const pausedRef = useRef(false);
+  const muted = useGoatMuted();
+  const [heartbreak, setHeartbreak] = useState(0);
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = (text: string, ms: number) => {
+    setBubble(text);
+    clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubble(null), ms);
+  };
 
   useEffect(() => {
     pausedRef.current = menu !== null;
@@ -108,11 +87,12 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
     const render = () => {
       el.style.transform = `translate3d(${pos.x}px, ${-pos.y}px, 0)`;
       // Keep the speech bubble on screen near the edges.
-      el.dataset.side = pos.x < 110 ? "left" : pos.x > window.innerWidth - GOAT_WIDTH - 110 ? "right" : "mid";
+      el.dataset.side = pos.x < 110 ? "left" : pos.x > window.innerWidth - GOAT_WIDTH - 150 ? "right" : "mid";
     };
     render();
 
-    const maxX = () => Math.max(EDGE, window.innerWidth - GOAT_WIDTH - EDGE);
+    // The right edge leaves room for the mute button in the corner.
+    const maxX = () => Math.max(EDGE, window.innerWidth - GOAT_WIDTH - MUTE_SPACE);
     const clampX = (x: number) => Math.min(maxX(), Math.max(EDGE, x));
     const check = () => {
       if (!alive) throw new Stopped();
@@ -128,16 +108,24 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
       heading = direction > 0 ? 1 : -1;
       setFacing(heading);
     };
-    const say = async (text: string, ms: number) => {
+    let effectId = 0;
+    const fx = async (kind: "snow" | "flash" | "notes" | "zzz", ms: number) => {
+      setEffect({ kind, id: ++effectId });
+      await sleep(ms);
+      setEffect(null);
+    };
+    /** Shows a speech bubble; with `aloud`, the goat also says it in its deep voice. */
+    const say = async (text: string, ms: number, aloud = false) => {
       setBubble(text);
+      if (aloud) speak(text);
       await sleep(ms);
       setBubble(null);
     };
 
-    const walkTo = async (target: number, speed = WALK_SPEED, gait: GoatPose = "walk") => {
+    const walkTo = async (target: number, speed = WALK_SPEED, gait: GoatPose = "walk", backwards = false) => {
       const tx = clampX(target);
       if (Math.abs(tx - pos.x) < 1) return;
-      face(tx - pos.x);
+      face(backwards ? pos.x - tx : tx - pos.x);
       setPose(gait);
       let last = performance.now();
       while (Math.abs(tx - pos.x) > 0.5) {
@@ -225,8 +213,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
         }
         await jumpTo(near, 0, 420, 6, "fall");
         face(fromLeft ? 1 : -1);
-        const who = nameRef.current ? `, ${nameRef.current}` : "";
-        await say(`I heard it's V3${who}. That's V2 at my gym.`, 4800);
+        await say(`Hey ${nameRef.current ?? "man"}, I heard it's V3. That's V2 at my gym.`, 4800, true);
         await lowerProp();
       },
       chair: async () => {
@@ -236,7 +223,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
         await jumpTo(spot.x + 2, 0, 380, 14);
         face(1);
         setPose("sit");
-        await say("Rest day. Tenzing and a TREK bar 🥤", 3200);
+        await say("Rest day. Tenzing and a TREK bar 🥤", 3200, true);
         setPose("drink");
         await say("*slurp*", 1600);
         setPose("sit");
@@ -269,12 +256,120 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
         await sleep(700);
         const who = nameRef.current ? `${nameRef.current}… ` : "";
         setStare({ side, big: true, bubble: `${who}look into my eyes…` });
+        speak(`${who}look into my eyes`);
         await sleep(2600);
-        setStare({ side, big: true, bubble: pick(["You will buy them a chalk bag.", "You will send the project.", "You will gift a Scavenger rope rug."]) });
+        const order = pick(["You will buy them a chalk bag.", "You will send the project.", "You will gift a Scavenger rope rug."]);
+        setStare({ side, big: true, bubble: order });
+        speak(order);
         await sleep(3000);
         setStare({ side, big: false });
         await sleep(650);
         setStare(null);
+      },
+      gift: async () => {
+        const spot = await raiseProp("gift");
+        const { near, far } = sides(spot);
+        await walkTo(near);
+        await say("A present? 👀", 1300);
+        await jumpTo(spot.x + spot.width / 2 - GOAT_WIDTH / 2, PROP_SIZE.gift.standY ?? 44, 520, 34);
+        await say(pick(["Is this for me? 🎁", "Please be a new chalk bag…", "Shake test: sounds like a cam."]), 2600);
+        await jumpTo(far, 0, 520, 26);
+        await lowerProp();
+      },
+      tree: async () => {
+        const spot = await raiseProp("tree");
+        const { near } = sides(spot);
+        await walkTo(near);
+        face(spot.x > pos.x ? 1 : -1);
+        await say("Who put the star up there?", 1800);
+        for (let i = 0; i < 2; i++) await jumpTo(pos.x, 0, 420, 40);
+        await say("Fine. I'm the star now ⭐", 2400, true);
+        await lowerProp();
+      },
+      hangboard: async () => {
+        const spot = await raiseProp("hangboard");
+        const { near } = sides(spot);
+        await walkTo(near);
+        await say("Finger day 💪", 1200);
+        await jumpTo(spot.x + spot.width / 2 - GOAT_WIDTH / 2, PROP_SIZE.hangboard.standY ?? 58, 520, 20, "climb");
+        setPose("climb");
+        for (const count of ["7…", "8…", "9…", "10! 🔥"]) await say(count, 700);
+        await jumpTo(near, 0, 420, 6, "fall");
+        await say("Tendons: noted.", 1600);
+        await lowerProp();
+      },
+      headbutt: async () => {
+        const spot = await raiseProp("rock");
+        const { near, fromLeft } = sides(spot);
+        await walkTo(near);
+        face(fromLeft ? 1 : -1);
+        const start = pos.x;
+        await walkTo(start + (fromLeft ? 14 : -14), RUN_SPEED, "run");
+        setProp((current) => (current ? { ...current, shake: true } : null));
+        await say("BONK! 🪨", 900);
+        setProp((current) => (current ? { ...current, shake: false } : null));
+        await walkTo(start, WALK_SPEED, "walk", true);
+        await say("Testing the holds. Solid.", 2000);
+        await lowerProp();
+      },
+      nap: async () => {
+        setPose("sit");
+        void fx("zzz", 4200);
+        await say("Zzz…", 4200);
+        setPose("stand");
+        await say("Huh? I was visualising the crux.", 2400);
+      },
+      selfie: async () => {
+        face(heading * -1);
+        await say("Hold on, story time 📱", 1400);
+        await fx("flash", 450);
+        await say(pick(["📸 Tag me @goat.crimps", "📸 Crag fit check ✅", "📸 Send it to the group chat!"]), 2200);
+      },
+      carol: async () => {
+        void fx("notes", 5200);
+        await say("🎶 Jingle bells, chalky smells…", 2600);
+        await say("🎶 …Santa lost his rope! 🎅", 2600);
+      },
+      snow: async () => {
+        void fx("snow", 3600);
+        await say("Let it snow ❄️ Crag's closed.", 3600);
+      },
+      moonwalk: async () => {
+        const target = clampX(pos.x + (pos.x > window.innerWidth / 2 ? -160 : 160));
+        setBubble("Smooth like a slab 😎");
+        await walkTo(target, WALK_SPEED * 0.9, "walk", true);
+        setBubble(null);
+      },
+      hops: async () => {
+        setBubble("Rock hop, rock hop…");
+        const direction = pos.x > window.innerWidth / 2 ? -1 : 1;
+        for (let i = 0; i < 3; i++) {
+          await jumpTo(pos.x + direction * 42, 0, 360, 26);
+          await sleep(140);
+        }
+        setBubble(null);
+        await say("Approach done ✅", 1400);
+      },
+      spin: async () => {
+        await say("360 dyno, watch…", 1100);
+        setSpin(true);
+        await jumpTo(pos.x, 0, 700, 80);
+        setSpin(false);
+        await say(pick(["Stuck it! 🤸", "Nobody saw that wobble."]), 1800);
+      },
+      beta: async () => {
+        const who = nameRef.current ? `${nameRef.current}, ` : "";
+        await say(`${who}want some beta? 🧐`, 1800);
+        await say("Left heel hook, right knee bar…", 2200);
+        await say("…then just pull harder. 💪", 2200, true);
+      },
+      countdown: async () => {
+        const now = new Date();
+        const christmas = new Date(now.getFullYear(), 11, 25);
+        const days = Math.ceil((christmas.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+        const line =
+          days > 1 ? `${days} sleeps till Christmas 🎄` : days === 1 ? "One sleep till Christmas! 🎅" : days === 0 ? "Merry Christmas! Did Santa bring chalk? 🎁" : "Christmas is over. Back to training 🏋️";
+        await say(line, 2800, true);
       },
       chalk: async () => {
         setPose("stand");
@@ -319,7 +414,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
         }
         if (now >= nextBleat) {
           const greeting = nameRef.current && Math.random() < 0.3 ? `Merry Christmas, ${nameRef.current}! 🎄` : pick(BLEATS);
-          await say(greeting, 1900);
+          await say(greeting, 1900, greeting.startsWith("Merry"));
           nextBleat = performance.now() + random(40_000, 75_000);
           continue;
         }
@@ -338,6 +433,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
 
     return () => {
       alive = false;
+      stopSpeaking();
       window.removeEventListener("resize", onResize);
     };
     // The engine runs once per mount; it reads the latest name through a ref.
@@ -347,7 +443,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
     <div className="goat-stage" aria-hidden={false}>
       {prop && (
         <div
-          className="goat-prop"
+          className={`goat-prop${prop.shake ? " goat-prop-shake" : ""}`}
           style={{ left: prop.x, transform: prop.up ? "translateY(0)" : "translateY(110%)" }}
         >
           <GoatProp kind={prop.kind} />
@@ -364,9 +460,56 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
           <GoatMenu signedIn={signedIn} onClose={() => setMenu(null)} />
         </div>
       )}
+      <button
+        type="button"
+        className="goat-mute"
+        aria-pressed={muted}
+        aria-label={muted ? "Let the goat talk again" : "Mute the goat"}
+        title={muted ? "Unmute the goat" : "Mute the goat"}
+        onClick={() => {
+          if (muted) {
+            setGoatMuted(false);
+            flash("You missed me! 🐐", 2200);
+            speak("You missed me!");
+          } else {
+            stopSpeaking();
+            setGoatMuted(true);
+            setHeartbreak((n) => n + 1);
+            flash("You don't wanna hear me anymore? 💔 Fine. I can still write.", 4200);
+          }
+        }}
+      >
+        {muted ? (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+            <path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+            <path d="M16 9.5q2 2.5 0 5M18.5 7q4 5 0 10" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+          </svg>
+        )}
+        {heartbreak > 0 && (
+          <span key={heartbreak} className="goat-heartbreak" aria-hidden>
+            <span className="goat-heart-left">❤</span>
+            <span className="goat-heart-right">❤</span>
+          </span>
+        )}
+      </button>
       <div ref={goatRef} className="goat" style={{ opacity: stare?.big ? 0 : 1, transition: "opacity 300ms" }}>
         {bubble && <div className="goat-bubble">{bubble}</div>}
         {chalk > 0 && <div key={chalk} className="goat-chalk" aria-hidden />}
+        {effect && (
+          <div key={effect.id} className={`goat-fx goat-fx-${effect.kind}`} aria-hidden>
+            {effect.kind !== "flash" &&
+              Array.from({ length: effect.kind === "snow" ? 8 : 3 }, (_, i) => (
+                <span key={i} style={{ "--i": i } as CSSProperties}>
+                  {effect.kind === "snow" ? "❄" : effect.kind === "notes" ? (i % 2 ? "♫" : "♪") : i === 1 ? "Z" : "z"}
+                </span>
+              ))}
+          </div>
+        )}
         <button
           type="button"
           className="goat-button"
@@ -379,12 +522,15 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
             }
             playBleat();
             setBubble(null);
+            setTimeout(() => speak("How can I help?"), 750);
             const box = event.currentTarget.getBoundingClientRect();
             setMenu(box.left + box.width / 2 < window.innerWidth / 2 ? "left" : "right");
           }}
         >
-          <span style={{ display: "block", transform: `scaleX(${facing})` }}>
-            <GoatSprite pose={pose} />
+          <span className={spin ? "goat-spin" : undefined} style={{ display: "block" }}>
+            <span style={{ display: "block", transform: `scaleX(${facing})` }}>
+              <GoatSprite pose={pose} />
+            </span>
           </span>
         </button>
       </div>

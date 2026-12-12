@@ -473,3 +473,191 @@ body::before {
     animation: none !important;
   }
 }
+
+/* Goat trick effects */
+.goat-fx {
+  position: absolute;
+  left: -30px;
+  right: -30px;
+  bottom: 20px;
+  height: 90px;
+  pointer-events: none;
+}
+.goat-fx span {
+  position: absolute;
+  bottom: 0;
+  left: calc(10% + var(--i) * 11%);
+  color: #fff;
+  font-size: 14px;
+  opacity: 0;
+}
+.goat-fx-snow span {
+  top: -10px;
+  bottom: auto;
+  animation: goat-snowflake 1.8s linear calc(var(--i) * 0.22s) infinite;
+}
+.goat-fx-notes span {
+  left: calc(55% + var(--i) * 12%);
+  color: var(--gift);
+  font-size: 16px;
+  animation: goat-float 1.6s ease-out calc(var(--i) * 0.5s) infinite;
+}
+.goat-fx-zzz span {
+  left: calc(60% + var(--i) * 10%);
+  color: var(--dim);
+  font-weight: 700;
+  font-size: calc(11px + var(--i) * 4px);
+  animation: goat-float 2s ease-out calc(var(--i) * 0.6s) infinite;
+}
+.goat-fx-flash {
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgb(255 255 255 / 0) 70%);
+  animation: goat-flash 450ms ease-out forwards;
+}
+.goat-spin {
+  animation: goat-spin 700ms linear;
+}
+.goat-prop-shake svg {
+  animation: goat-shake 120ms linear 4;
+}
+.goat-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: goat-twinkle 1.2s ease-in-out infinite alternate;
+}
+@keyframes goat-snowflake {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(95px) rotate(160deg); opacity: 0; }
+}
+@keyframes goat-float {
+  0% { transform: translateY(0); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-60px); opacity: 0; }
+}
+@keyframes goat-flash {
+  from { opacity: 1; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+@keyframes goat-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes goat-shake {
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+@keyframes goat-twinkle {
+  from { transform: scale(0.9); filter: brightness(1); }
+  to { transform: scale(1.15); filter: brightness(1.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goat-fx span,
+  .goat-fx-flash,
+  .goat-spin,
+  .goat-prop-shake svg,
+  .goat-star {
+    animation: none !important;
+  }
+}
+
+/* The little black speaker button in the bottom-right corner. */
+.goat-mute {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: #0b0d14;
+  color: #f6f2e9;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.45);
+}
+.goat-mute:hover {
+  background: #1a1e2b;
+}
+.goat-mute[aria-pressed="true"] {
+  color: #8fa1c8;
+}
+.goat-mute:focus-visible {
+  outline: 2px solid var(--gift);
+  outline-offset: 2px;
+}
+.goat-heartbreak {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.goat-heartbreak span {
+  position: absolute;
+  bottom: 4px;
+  font-size: 22px;
+  line-height: 1;
+  color: #ff4d6d;
+  width: 22px;
+  overflow: hidden;
+}
+.goat-heart-left {
+  left: -11px;
+  clip-path: polygon(0 0, 55% 0, 40% 35%, 60% 55%, 45% 100%, 0 100%);
+  animation: goat-heart-left 1.6s ease-in forwards;
+}
+.goat-heart-right {
+  left: -11px;
+  clip-path: polygon(55% 0, 100% 0, 100% 100%, 45% 100%, 60% 55%, 40% 35%);
+  animation: goat-heart-right 1.6s ease-in forwards;
+}
+@keyframes goat-heart-left {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { transform: translateY(-14px) scale(1.15); opacity: 1; }
+  45% { transform: translateY(-14px) scale(1); }
+  100% { transform: translate(-14px, 30px) rotate(-30deg); opacity: 0; }
+}
+@keyframes goat-heart-right {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { transform: translateY(-14px) scale(1.15); opacity: 1; }
+  45% { transform: translateY(-14px) scale(1); }
+  100% { transform: translate(14px, 30px) rotate(30deg); opacity: 0; }
+}
+
+/* Chat with the goat */
+.goat-chat-log {
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.goat-chat-log p {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goat-chat-goat {
+  margin-right: 28px;
+  background: rgb(255 253 246 / 0.95);
+  color: #1d2340;
+}
+.goat-chat-user {
+  margin-left: 28px;
+  background: var(--brand);
+  color: #fff;
+}
+.goat-menu {
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+}

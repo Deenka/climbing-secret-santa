@@ -2,10 +2,12 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Whether the visitor hid the goat. Remembered in this browser. */
+/**
+ * Goat settings remembered in this browser: whether the visitor hid the goat,
+ * and whether they muted its voice.
+ */
 
-const KEY = "goat-hidden";
-const EVENT = "goat-hidden-change";
+const EVENT = "goat-setting-change";
 
 function subscribe(onChange: () => void) {
   window.addEventListener(EVENT, onChange);
@@ -16,24 +18,43 @@ function subscribe(onChange: () => void) {
   };
 }
 
-const read = () => {
+function readFlag(key: string): boolean {
   try {
-    return localStorage.getItem(KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
-};
-
-export function useGoatHidden(): boolean {
-  return useSyncExternalStore(subscribe, read, () => false);
 }
 
-export function setGoatHidden(hidden: boolean) {
+function writeFlag(key: string, on: boolean) {
   try {
-    if (hidden) localStorage.setItem(KEY, "1");
-    else localStorage.removeItem(KEY);
+    if (on) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
   } catch {
     // Storage blocked: the choice lasts until the page reloads.
   }
   window.dispatchEvent(new Event(EVENT));
+}
+
+const HIDDEN = "goat-hidden";
+const MUTED = "goat-muted";
+
+export function useGoatHidden(): boolean {
+  return useSyncExternalStore(subscribe, () => readFlag(HIDDEN), () => false);
+}
+
+export function setGoatHidden(hidden: boolean) {
+  writeFlag(HIDDEN, hidden);
+}
+
+export function useGoatMuted(): boolean {
+  return useSyncExternalStore(subscribe, () => readFlag(MUTED), () => false);
+}
+
+export function setGoatMuted(muted: boolean) {
+  writeFlag(MUTED, muted);
+}
+
+export function isGoatMuted(): boolean {
+  return readFlag(MUTED);
 }
