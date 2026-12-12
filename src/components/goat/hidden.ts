@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Goat settings remembered in this browser: whether the visitor hid the goat,
- * and whether they muted its voice.
+ * whether they muted it, and whether it talks in a male or a female voice.
  */
 
 const EVENT = "goat-setting-change";
@@ -57,4 +57,20 @@ export function setGoatMuted(muted: boolean) {
 
 export function isGoatMuted(): boolean {
   return readFlag(MUTED);
+}
+
+const FEMALE = "goat-voice-female";
+
+export type GoatVoice = "male" | "female";
+
+export function useGoatVoice(): GoatVoice {
+  return useSyncExternalStore(subscribe, () => (readFlag(FEMALE) ? "female" : "male"), () => "male");
+}
+
+export function setGoatVoice(voice: GoatVoice) {
+  writeFlag(FEMALE, voice === "female");
+}
+
+export function getGoatVoice(): GoatVoice {
+  return readFlag(FEMALE) ? "female" : "male";
 }

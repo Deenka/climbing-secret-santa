@@ -585,6 +585,12 @@ body::before {
 .goat-mute:hover {
   background: #1a1e2b;
 }
+.goat-voice {
+  bottom: 46px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
 .goat-mute[aria-pressed="true"] {
   color: #8fa1c8;
 }

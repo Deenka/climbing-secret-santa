@@ -5,7 +5,7 @@ import { GoatFace } from "@/components/goat/GoatFace";
 import { GoatMenu } from "@/components/goat/GoatMenu";
 import { GoatProp, PROP_SIZE, type PropKind } from "@/components/goat/GoatProps";
 import { GoatSprite, type GoatPose } from "@/components/goat/GoatSprite";
-import { setGoatMuted, useGoatHidden, useGoatMuted } from "@/components/goat/hidden";
+import { setGoatMuted, setGoatVoice, useGoatHidden, useGoatMuted, useGoatVoice } from "@/components/goat/hidden";
 import { playBleat, speak, stopSpeaking } from "@/components/goat/voice";
 
 /**
@@ -62,6 +62,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
   const nameRef = useRef(name);
   const pausedRef = useRef(false);
   const muted = useGoatMuted();
+  const voice = useGoatVoice();
   const [heartbreak, setHeartbreak] = useState(0);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flash = (text: string, ms: number) => {
@@ -460,6 +461,23 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
           <GoatMenu signedIn={signedIn} onClose={() => setMenu(null)} />
         </div>
       )}
+      <button
+        type="button"
+        className="goat-mute goat-voice"
+        aria-label={voice === "female" ? "Switch the goat to a male voice" : "Switch the goat to a female voice"}
+        title={voice === "female" ? "Switch to the male voice" : "Switch to the female voice"}
+        onClick={() => {
+          const next = voice === "female" ? "male" : "female";
+          setGoatVoice(next);
+          const line = next === "female" ? "She-goat in the house! Baaa!" : "Back to the gym bro voice. Baaa!";
+          flash(`${line} ${next === "female" ? "💃" : "💪"}`, 2600);
+          if (muted) return;
+          playBleat();
+          setTimeout(() => speak(line), 900);
+        }}
+      >
+        <span aria-hidden>{voice === "female" ? "♀" : "♂"}</span>
+      </button>
       <button
         type="button"
         className="goat-mute"
