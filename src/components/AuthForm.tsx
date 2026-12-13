@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { signInAction, signUpAction } from "@/app/auth/actions";
-import { card, errorBox, inputClass, primaryButton } from "@/components/ui";
+import { card, errorBox, inputClass, noticeBox, primaryButton } from "@/components/ui";
 
 /** Sign-in and sign-up form. Signing up also asks for an Instagram handle. */
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const signingUp = mode === "sign-up";
   const [state, action, pending] = useActionState(signingUp ? signUpAction : signInAction, null);
   const typed = state && "values" in state ? state.values : undefined;
-  const next = useSearchParams().get("next") ?? "";
+  const params = useSearchParams();
+  const next = params.get("next") ?? "";
+  const justReset = !signingUp && params.get("reset") === "1";
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : "";
 
   return (
@@ -62,6 +64,20 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           className={inputClass}
         />
       </label>
+
+      {!signingUp && (
+        <p className="mt-2 text-right text-sm">
+          <Link href={`/auth/forgot${nextQuery}`} className="font-semibold text-gift-ink hover:underline">
+            Forgot password?
+          </Link>
+        </p>
+      )}
+
+      {justReset && !state && (
+        <p role="status" className={`${noticeBox} mt-4`}>
+          Your password has been changed. Sign in with the new one.
+        </p>
+      )}
 
       {state && "error" in state && (
         <p role="alert" className={`${errorBox} mt-4`}>

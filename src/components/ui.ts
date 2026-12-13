@@ -24,3 +24,9 @@ export function formatDate(date: string, short = false): string {
     timeZone: "UTC",
   });
 }
+
+/** "25" becomes "£25"; anything with its own currency or words stays as typed. */
+export function formatBudget(budget: string): string {
+  const trimmed = budget.trim();
+  return /^\d+([.,]\d{1,2})?$/.test(trimmed) ? `£${trimmed}` : trimmed;
+}

@@ -82,3 +82,9 @@ In the goat's menu, the **🤖 Your AI** tab lets a visitor chat with Gruff, the
 - The key is kept only in that browser (sessionStorage, or localStorage if they tick "Remember on this device") and is sent only to `api.anthropic.com`, straight from the browser (`@anthropic-ai/sdk` with `dangerouslyAllowBrowser`). It never reaches this app's server, and chats aren't stored.
 - Model `claude-opus-5-5` at low effort, with server-side refusal fallbacks turned on. The goat's character, topics and safety rules are in `src/lib/goat-persona.ts`.
 - Without a key, the same character opens in Claude or ChatGPT with one click, or can be copied for Meta AI and others.
+
+### Emails and password reset
+
+- **Forgot password?** on the sign-in page emails a code (through Neon Auth) and lets people set a new password, then signs them in.
+- **"Your Secret Santa match is ready"** goes to everyone in a day when the organizer draws names. It doesn't say who they drew; the link opens the app, where they unwrap it. It's sent through Resend from `MAIL_FROM`. Until a domain is verified in Resend, Resend only delivers to the Resend account's own address; the draw works either way.
+- **Link previews**: invite links show the group name, its Santa days and the budget, with the picture in `src/app/opengraph-image.png` (`node scripts/make-og-image.mjs` redraws it).

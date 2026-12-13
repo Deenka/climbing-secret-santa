@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { InstagramLink } from "@/components/InstagramLink";
+import { formatBudget } from "@/components/ui";
 import type { Profile } from "@/lib/db";
 import { CLIMBING_STYLES, LEVELS } from "@/lib/gifts/catalog";
 
@@ -45,7 +46,7 @@ export function RevealMatch({ recipient, budget, children }: { recipient: Profil
             .join(" · ")}
         </p>
       )}
-      {budget && <p className="mt-4 text-sm text-dim">Budget: {budget}</p>}
+      {budget && <p className="mt-4 text-sm text-dim">Budget: {formatBudget(budget)}</p>}
       {children}
       <button type="button" onClick={() => setShown(false)} className="mt-4 text-sm font-semibold text-gift-ink hover:underline">
         Hide

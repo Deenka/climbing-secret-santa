@@ -15,7 +15,7 @@ import { auth } from "@/lib/auth/server";
  */
 const neonAuth = auth.middleware({
   loginUrl: "/auth/sign-in",
-  publicRoutes: ["/", "/s", "/new", "/profile"],
+  publicRoutes: ["/", "/s", "/new", "/profile", "/auth/forgot", "/auth/reset", "/opengraph-image.png"],
 });
 
 export default async function proxy(request: NextRequest) {

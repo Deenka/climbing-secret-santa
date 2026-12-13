@@ -16,8 +16,9 @@ type AuthResult = { error: { code?: string; message?: string } | null };
  * package's types don't describe them, so their shape is spelled out here.
  */
 export const emailOtp = auth.emailOtp as {
-  sendVerificationOtp(input: { email: string; type: "email-verification" }): Promise<AuthResult>;
+  sendVerificationOtp(input: { email: string; type: "email-verification" | "forget-password" }): Promise<AuthResult>;
   verifyEmail(input: { email: string; otp: string }): Promise<AuthResult>;
+  resetPassword(input: { email: string; otp: string; password: string }): Promise<AuthResult>;
 };
 
 export interface User {

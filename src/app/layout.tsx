@@ -11,9 +11,15 @@ import "./globals.css";
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const festive = Mountains_of_Christmas({ variable: "--font-festive", subsets: ["latin"], weight: ["400", "700"] });
 
+const DESCRIPTION = "Secret Santa for your climbing crew: pick the days you climb, join, and get matched at random.";
+
 export const metadata: Metadata = {
+  // Link previews need absolute image URLs.
+  metadataBase: new URL(process.env.SITE_URL || "https://climbing-secret-santa.ddatadriven.workers.dev"),
   title: "Climbing Secret Santa",
-  description: "Secret Santa for your climbing crew: pick the days you climb, join, and get matched at random.",
+  description: DESCRIPTION,
+  openGraph: { type: "website", siteName: "Climbing Secret Santa", title: "Climbing Secret Santa", description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#050d24" };

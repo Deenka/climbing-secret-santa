@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth/server";
 import {
@@ -8,6 +9,7 @@ import {
   deleteExchange,
   fetchDayOwner,
   fetchDayParticipantIds,
+  fetchDrawEmailContext,
   fetchExchangeByCode,
   fetchProfile,
   insertDay,
@@ -25,6 +27,8 @@ import { CLIMBING_STYLES, LEVELS, type ClimbingStyle, type Level } from "@/lib/g
 import { suggestGifts } from "@/lib/gifts/suggest";
 import { drawPairs, MIN_PARTICIPANTS, newInviteCode, normalizeInstagram } from "@/lib/draw";
 import { safeNext } from "@/lib/paths";
+import { emailMatchesReady } from "@/lib/notify";
+import { formatBudget, formatDate } from "@/components/ui";
 
 export type FormState = { error: string } | { notice: string } | null;
 
@@ -173,8 +177,30 @@ export async function drawDayAction(dayId: string): Promise<FormState> {
   }
 
   const saved = await saveDraw(dayId, user.id, drawPairs(ids));
+  if (saved) await sendMatchEmails(dayId);
   refresh();
   return saved ? null : { error: "Someone joined or left just now. Check the list and draw again." };
+}
+
+/** Tells everyone in the day that their match is ready. Never blocks the draw. */
+async function sendMatchEmails(dayId: string) {
+  try {
+    const context = await fetchDrawEmailContext(dayId);
+    if (!context) return;
+    const head = await headers();
+    const host = head.get("x-forwarded-host") ?? head.get("host");
+    if (!host) return;
+    const protocol = head.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    await emailMatchesReady({
+      exchangeName: context.exchangeName,
+      dateLabel: formatDate(context.date),
+      budget: context.budget ? formatBudget(context.budget) : "",
+      link: `${protocol}://${host}/s/${context.inviteCode}`,
+      people: context.people,
+    });
+  } catch (error) {
+    console.warn("Match emails failed:", error);
+  }
 }
 
 export async function resetDayAction(dayId: string): Promise<FormState> {

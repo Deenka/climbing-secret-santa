@@ -434,3 +434,33 @@ export async function fetchFeedback(limit = 200): Promise<Feedback[]> {
 export async function deleteFeedback(id: string): Promise<void> {
   await sql()`DELETE FROM feedback WHERE id = ${id}::uuid`;
 }
+
+/** What the "your match is ready" emails need: the group, the day and who joined it. */
+export async function fetchDrawEmailContext(dayId: string): Promise<
+  | {
+      exchangeName: string;
+      inviteCode: string;
+      budget: string;
+      date: string;
+      people: { name: string; email: string }[];
+    }
+  | undefined
+> {
+  const rows = await sql()`
+    SELECT e.name AS exchange_name, e.invite_code, e.budget, to_char(d.day, 'YYYY-MM-DD') AS date,
+           u.email, COALESCE(NULLIF(pr.name, ''), u.name, '') AS person_name
+    FROM santa_days d
+    JOIN exchanges e ON e.id = d.exchange_id
+    JOIN participants p ON p.day_id = d.id
+    JOIN neon_auth."user" u ON u.id::text = p.user_id::text
+    LEFT JOIN profiles pr ON pr.user_id::text = p.user_id::text
+    WHERE d.id = ${dayId}::uuid`;
+  if (!rows[0]) return undefined;
+  return {
+    exchangeName: rows[0].exchange_name as string,
+    inviteCode: rows[0].invite_code as string,
+    budget: (rows[0].budget as string) ?? "",
+    date: rows[0].date as string,
+    people: rows.map((row) => ({ name: row.person_name as string, email: row.email as string })).filter((p) => p.email),
+  };
+}

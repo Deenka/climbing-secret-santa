@@ -113,6 +113,67 @@ export async function resendCodeAction(): Promise<AuthFormState> {
   return { notice: "A new code is on its way." };
 }
 
+const RESET_EMAIL_COOKIE = "pending-reset-email";
+
+/**
+ * "Forgot password?": emails a code for resetting the password. The page
+ * says the same thing whether or not the address has an account, so it
+ * can't be used to find out who is signed up.
+ */
+export async function requestResetAction(_previous: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const email = field(formData, "email").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter the email you signed up with.", values: { email } };
+  const next = safeNext(formData.get("next"));
+
+  const { error } = await emailOtp.sendVerificationOtp({ email, type: "forget-password" });
+  if (error && /too many|rate/i.test(error.message ?? "")) {
+    return { error: "Too many codes requested. Wait a few minutes and try again.", values: { email } };
+  }
+  (await cookies()).set(RESET_EMAIL_COOKIE, email, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/auth",
+    maxAge: PENDING_MINUTES * 60,
+  });
+  redirect(`/auth/reset${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`);
+}
+
+/** Sets the new password with the emailed code, then signs the visitor in. */
+export async function resetPasswordAction(_previous: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const jar = await cookies();
+  const email = jar.get(RESET_EMAIL_COOKIE)?.value;
+  if (!email) return { error: "This reset has expired. Ask for a new code." };
+
+  const otp = field(formData, "code").replace(/\s/g, "");
+  const password = String(formData.get("password") ?? "");
+  if (!otp) return { error: "Enter the code from the email." };
+  if (password.length < 8) return { error: "Use at least 8 characters for the new password." };
+
+  const { error } = await emailOtp.resetPassword({ email, otp, password });
+  if (error) {
+    return /expired/i.test(error.message ?? "")
+      ? { error: "That code has expired. Ask for a new one below." }
+      : { error: "That code isn't right. Check it, or ask for a new one below." };
+  }
+
+  jar.delete({ name: RESET_EMAIL_COOKIE, path: "/auth" });
+  const next = safeNext(formData.get("next"));
+  const signIn = await auth.signIn.email({ email, password });
+  if (signIn.error && needsVerification(signIn.error)) await startVerification(email, next, true);
+  if (signIn.error) redirect(`/auth/sign-in?reset=1${next !== "/" ? `&next=${encodeURIComponent(next)}` : ""}`);
+  redirect(next);
+}
+
+/** Emails another reset code to the address waiting in the reset cookie. */
+export async function resendResetCodeAction(): Promise<AuthFormState> {
+  const email = (await cookies()).get(RESET_EMAIL_COOKIE)?.value;
+  if (!email) return { error: "This reset has expired. Ask for a new code." };
+  const { error } = await emailOtp.sendVerificationOtp({ email, type: "forget-password" });
+  if (error && /too many|rate/i.test(error.message ?? "")) return { error: "Too many codes requested. Wait a few minutes and try again." };
+  return { notice: "If that email has an account, a new code is on its way." };
+}
+
 export async function signOutAction(): Promise<void> {
   await auth.signOut();
   redirect("/");
