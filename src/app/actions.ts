@@ -115,8 +115,8 @@ export async function saveProfileAction(_previous: FormResult, formData: FormDat
   return { notice: "Saved." };
 }
 
-/** Adds a climbing day to the Secret Santa. Organizer only. */
-export async function addDayAction(code: string, date: string): Promise<FormState> {
+/** Adds a climbing session on a date. Organizer only. Returns the new session's id. */
+export async function addDayAction(code: string, date: string): Promise<{ error: string } | { dayId: string }> {
   const user = await getUser();
   if (!user) return { error: SIGN_IN_FIRST };
   const exchange = typeof code === "string" ? await fetchExchangeByCode(code) : undefined;
@@ -124,11 +124,10 @@ export async function addDayAction(code: string, date: string): Promise<FormStat
   if (exchange.organizerId !== user.id) return { error: "Only the organizer can choose the days." };
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "That date isn't valid." };
 
-  if (!(await insertDay(exchange.id, user.id, date))) {
-    return { error: "That day couldn't be added. It may be in the past or already chosen." };
-  }
+  const dayId = await insertDay(exchange.id, user.id, date);
+  if (!dayId) return { error: "That day couldn't be added. It may be in the past." };
   refresh();
-  return null;
+  return { dayId };
 }
 
 export async function removeDayAction(dayId: string): Promise<FormState> {
@@ -149,7 +148,12 @@ export async function joinDayAction(dayId: string): Promise<FormState> {
   if (!(await fetchProfile(user.id))) return { error: "Add your Instagram handle to your profile first." };
   if (!isUuid(dayId) || !(await fetchDayOwner(dayId))) return DAY_NOT_FOUND;
 
-  if (!(await joinDay(dayId, user.id))) return { error: "Names have already been drawn for this day." };
+  const { result, clashWith } = await joinDay(dayId, user.id);
+  if (result === "notime") return { error: "The organizer hasn't set the time for this session yet." };
+  if (result === "clash") {
+    return { error: `You're already in ${clashWith} at the same time. Leave that one first to join this one.` };
+  }
+  if (result === "drawn") return { error: "Names have already been drawn for this session." };
   refresh();
   return null;
 }
@@ -273,20 +277,95 @@ export async function updateExchangeAction(code: string, _previous: FormResult, 
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Sets where and when the crew climbs on a day. Organizer only. */
+/** Sets where and when the crew climbs in a session. Organizer only. */
 export async function updateDayAction(dayId: string, _previous: FormResult, formData: FormData): Promise<FormResult> {
   const user = await getUser();
   const fail = (error: string): FormResult => ({ error, values: typed(formData) });
   if (!user) return fail(SIGN_IN_FIRST);
   if (!isUuid(dayId)) return fail(DAY_NOT_FOUND.error);
   const gym = field(formData, "gym", 80);
+  const address = field(formData, "address", 160);
   const startTime = field(formData, "startTime", 5);
   const endTime = field(formData, "endTime", 5);
-  if ((startTime && !TIME.test(startTime)) || (endTime && !TIME.test(endTime))) return fail("Use times like 18:30.");
-  if (startTime && endTime && endTime <= startTime) return fail("The end time should be after the start time.");
-  if (!(await updateDayDetails(dayId, user.id, { gym, startTime, endTime }))) {
-    return fail("Only the organizer can change where and when.");
+  if (!gym) return fail("Pick a gym, or add your own.");
+  if (!startTime || !endTime) return fail("Set both times, so nobody ends up in two sessions at once.");
+  if (!TIME.test(startTime) || !TIME.test(endTime)) return fail("Use times like 18:30.");
+  if (endTime <= startTime) return fail("The end time should be after the start time.");
+  const lat = Number(field(formData, "lat", 20));
+  const lng = Number(field(formData, "lng", 20));
+  const hasPin = field(formData, "lat", 20) !== "" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+  const { saved, clashing } = await updateDayDetails(dayId, user.id, {
+    gym,
+    address,
+    lat: hasPin ? lat : null,
+    lng: hasPin ? lng : null,
+    startTime,
+    endTime,
+  });
+  if (clashing) {
+    return fail(`${clashing.join(", ")} would be in two sessions at once with that time. Pick another time, or ask them to leave one.`);
   }
+  if (!saved) return fail("Only the organizer can change where and when.");
   refresh();
   return { notice: "Saved." };
+}
+
+/** A gym found on the map search. */
+export interface GymResult {
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Looks gyms up on OpenStreetMap (Nominatim), near the group's city.
+ * Run on the server so the request carries the app's name, as Nominatim's
+ * usage policy asks; only the search words are sent.
+ */
+export async function searchGymsAction(query: string, city: string): Promise<{ error: string } | { results: GymResult[] }> {
+  if (!(await getUser())) return { error: SIGN_IN_FIRST };
+  const q = String(query ?? "").trim().slice(0, 100);
+  if (q.length < 2) return { error: "Type at least two letters." };
+  const place = String(city ?? "").trim().slice(0, 60);
+
+  async function search(text: string): Promise<GymResult[]> {
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.search = new URLSearchParams({ q: text, format: "jsonv2", limit: "8", addressdetails: "1", "accept-language": "en" }).toString();
+    const response = await fetch(url, {
+      headers: { "User-Agent": "climbing-secret-santa/1.0 (gym search)" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) throw new Error(`Map search failed: ${response.status}`);
+    const rows = (await response.json()) as {
+      name?: string;
+      display_name: string;
+      lat: string;
+      lon: string;
+      address?: Record<string, string>;
+    }[];
+    return rows.map((row) => {
+      const a = row.address ?? {};
+      const street = [a.house_number, a.road].filter(Boolean).join(" ");
+      const area = a.suburb ?? a.neighbourhood ?? a.city_district ?? "";
+      const town = (a.city ?? a.town ?? a.village ?? "").replace(/^Greater London$/, "London");
+      const address = [street, area, town, a.postcode].filter(Boolean).join(", ");
+      return {
+        name: row.name || row.display_name.split(",")[0],
+        address: address || row.display_name.split(",").slice(1, 4).join(",").trim(),
+        lat: Number(row.lat),
+        lng: Number(row.lon),
+      };
+    });
+  }
+
+  try {
+    const near = place && !q.toLowerCase().includes(place.toLowerCase()) ? await search(`${q}, ${place}`) : [];
+    const results = near.length > 0 ? near : await search(q);
+    return { results: results.filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)) };
+  } catch (error) {
+    console.warn("Gym search failed:", error);
+    return { error: "The map search isn't answering. Try again, or add the gym yourself." };
+  }
 }

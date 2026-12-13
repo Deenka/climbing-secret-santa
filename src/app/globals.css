@@ -667,3 +667,16 @@ body::before {
   max-height: calc(100vh - 110px);
   overflow-y: auto;
 }
+
+/* The gym's pin on the session map. */
+.gym-pin {
+  font-size: 26px;
+  line-height: 28px;
+  text-align: center;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+}
+.leaflet-container {
+  background: #0b1430;
+  font: inherit;
+}
+

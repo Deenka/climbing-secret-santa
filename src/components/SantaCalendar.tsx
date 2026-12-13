@@ -4,11 +4,12 @@ import { useMemo, useState, useTransition } from "react";
 import { addDayAction } from "@/app/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { DayDetailsForm } from "@/components/DayDetailsForm";
+import { GymMap } from "@/components/GymMap";
 import { GiftIdeas } from "@/components/GiftIdeas";
 import { InstagramLink } from "@/components/InstagramLink";
 import { RevealMatch } from "@/components/RevealMatch";
-import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, primaryButton, secondaryButton } from "@/components/ui";
-import type { Profile, SantaDay, StoredIdea } from "@/lib/db";
+import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, googleMapsUrl, primaryButton, secondaryButton } from "@/components/ui";
+import type { KnownGym, Profile, SantaDay, StoredIdea } from "@/lib/db";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
 
 export interface DayView extends SantaDay {
@@ -37,11 +38,13 @@ export function SantaCalendar({
   budget,
   today,
   groupName,
-  gyms,
+  knownGyms,
+  city,
 }: {
   groupName: string;
-  /** Gym suggestions for the organizer. */
-  gyms: string[];
+  /** Gyms the crew used before, for the organizer's quick picks. */
+  knownGyms: KnownGym[];
+  city: string;
   code: string;
   days: DayView[];
   meId: string;
@@ -49,10 +52,16 @@ export function SantaCalendar({
   budget: string;
   today: string;
 }) {
-  const byDate = useMemo(() => new Map(days.map((day) => [day.date, day])), [days]);
+  // A date can hold several sessions (e.g. morning at one gym, evening at another).
+  const byDate = useMemo(() => {
+    const map = new Map<string, DayView[]>();
+    for (const day of days) map.set(day.date, [...(map.get(day.date) ?? []), day]);
+    return map;
+  }, [days]);
   const firstUpcoming = days.find((day) => day.date >= today) ?? days.at(-1);
 
   const [selected, setSelected] = useState<string>(firstUpcoming?.date ?? today);
+  const [selectedId, setSelectedId] = useState<string | null>(firstUpcoming?.id ?? null);
   const [month, setMonth] = useState(() => {
     const [y, m] = (firstUpcoming?.date ?? today).split("-").map(Number);
     return { year: y, month: m - 1 };
@@ -83,23 +92,36 @@ export function SantaCalendar({
     });
   }
 
-  function showDay(date: string) {
-    setSelected(date);
-    const [y, m] = date.split("-").map(Number);
+  function showDay(day: DayView) {
+    setSelected(day.date);
+    setSelectedId(day.id);
+    const [y, m] = day.date.split("-").map(Number);
     setMonth({ year: y, month: m - 1 });
+  }
+
+  function addSession(date: string) {
+    setAddError(null);
+    startAdding(async () => {
+      const result = await addDayAction(code, date);
+      if ("error" in result) setAddError(result.error);
+      else setSelectedId(result.dayId);
+    });
   }
 
   function onDateClick(date: string) {
     setAddError(null);
     setSelected(date);
-    if (!isOrganizer || byDate.has(date) || date < today) return;
-    startAdding(async () => {
-      const result = await addDayAction(code, date);
-      if (result && "error" in result) setAddError(result.error);
-    });
+    const sessions = byDate.get(date);
+    if (sessions) {
+      setSelectedId(sessions[0].id);
+      return;
+    }
+    setSelectedId(null);
+    if (isOrganizer && date >= today) addSession(date);
   }
 
-  const selectedDay = byDate.get(selected);
+  const sessionsOnDate = byDate.get(selected) ?? [];
+  const selectedDay = sessionsOnDate.find((day) => day.id === selectedId) ?? sessionsOnDate[0];
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -124,9 +146,12 @@ export function SantaCalendar({
         <div className="grid grid-cols-7 gap-1">
           {cells.map((date, i) => {
             if (!date) return <div key={`blank-${i}`} />;
-            const day = byDate.get(date);
+            const sessions = byDate.get(date);
+            const day = sessions?.[0];
             const past = date < today;
-            const joined = day?.participants.some((p) => p.userId === meId);
+            const joined = sessions?.some((s) => s.participants.some((p) => p.userId === meId));
+            const people = sessions?.reduce((sum, s) => sum + s.participants.length, 0) ?? 0;
+            const allDrawn = sessions?.every((s) => s.drawn);
             const canAdd = isOrganizer && !day && !past;
             const clickable = Boolean(day) || canAdd;
             const isSelected = date === selected;
@@ -137,7 +162,7 @@ export function SantaCalendar({
                 disabled={!clickable}
                 onClick={() => onDateClick(date)}
                 aria-pressed={isSelected}
-                aria-label={`${formatDate(date)}${day ? `, Secret Santa day, ${day.participants.length} in` : canAdd ? ", add as a Secret Santa day" : ""}`}
+                aria-label={`${formatDate(date)}${sessions ? `, ${sessions.length === 1 ? "Secret Santa session" : `${sessions.length} Secret Santa sessions`}, ${people} in` : canAdd ? ", add as a Secret Santa day" : ""}`}
                 className={[
                   "group relative flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition",
                   day ? "santa-day font-semibold" : "",
@@ -150,7 +175,12 @@ export function SantaCalendar({
                 <span>{Number(date.slice(8))}</span>
                 {day && (
                   <span className="mt-0.5 text-[10px] leading-none font-medium opacity-90">
-                    {day.drawn ? "🎁" : `${day.participants.length}🧗`}
+                    {allDrawn ? "🎁" : `${people}🧗`}
+                  </span>
+                )}
+                {sessions && sessions.length > 1 && (
+                  <span className="absolute top-1 left-1 rounded-full bg-gift px-1 text-[9px] leading-tight font-bold text-[#050d24]" aria-hidden>
+                    ×{sessions.length}
                   </span>
                 )}
                 {joined && <span className="absolute top-1 right-1 text-[10px]" aria-hidden>⭐</span>}
@@ -168,25 +198,26 @@ export function SantaCalendar({
         </ul>
         {isOrganizer && (
           <p className="mt-3 text-sm text-dim">
-            {adding ? "Adding day…" : "Tap any date to make it a Secret Santa day."}
+            {adding ? "Adding…" : "Tap any date to make it a Secret Santa day, then set the gym and time."}
           </p>
         )}
         {addError && <p role="alert" className={`${errorBox} mt-3`}>{addError}</p>}
 
         {days.length > 0 && (
           <div className="mt-4 border-t border-line pt-3">
-            <p className="text-xs font-medium tracking-wide text-muted uppercase">All Santa days</p>
+            <p className="text-xs font-medium tracking-wide text-muted uppercase">All Santa sessions</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {days.map((day) => (
                 <button
                   key={day.id}
                   type="button"
-                  onClick={() => showDay(day.date)}
+                  onClick={() => showDay(day)}
                   className={`rounded-full border px-3 py-1 text-xs ${
-                    day.date === selected ? "border-brand bg-brand text-white" : "border-line-strong hover:bg-fill"
+                    day.id === selectedDay?.id ? "border-brand bg-brand text-white" : "border-line-strong hover:bg-fill"
                   } ${day.date < today ? "opacity-60" : ""}`}
                 >
                   {formatDate(day.date, true)}
+                  {day.startTime && <span> {day.startTime}</span>}
                   {day.gym && <span className="opacity-80"> · {day.gym.length > 18 ? `${day.gym.slice(0, 17)}…` : day.gym}</span>}
                   {" · "}
                   {day.drawn ? "🎁" : `${day.participants.length}🧗`}
@@ -198,6 +229,34 @@ export function SantaCalendar({
       </section>
 
       <section>
+        {sessionsOnDate.length > 0 && (sessionsOnDate.length > 1 || isOrganizer) && (
+          <div className="mb-3 flex flex-wrap items-center gap-2" role="tablist" aria-label={`Sessions on ${formatDate(selected)}`}>
+            {sessionsOnDate.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={s.id === selectedDay?.id}
+                onClick={() => setSelectedId(s.id)}
+                className={`rounded-full border px-3 py-1 text-sm ${
+                  s.id === selectedDay?.id ? "border-brand bg-brand text-white" : "border-line-strong hover:bg-fill"
+                }`}
+              >
+                {[formatTimes(s.startTime, s.endTime) || "Time not set", s.gym].filter(Boolean).join(" · ")}
+              </button>
+            ))}
+            {isOrganizer && selected >= today && (
+              <button
+                type="button"
+                onClick={() => addSession(selected)}
+                disabled={adding}
+                className="rounded-full border border-dashed border-gift px-3 py-1 text-sm text-gift-ink hover:bg-fill"
+              >
+                + Another session this day
+              </button>
+            )}
+          </div>
+        )}
         {selectedDay ? (
           <DayPanel
             day={selectedDay}
@@ -206,7 +265,8 @@ export function SantaCalendar({
             budget={budget}
             code={code}
             groupName={groupName}
-            gyms={gyms}
+            knownGyms={knownGyms}
+            city={city}
           />
         ) : (
           <div className="frost rounded-2xl p-5 text-dim">
@@ -229,7 +289,8 @@ function DayPanel({
   budget,
   code,
   groupName,
-  gyms,
+  knownGyms,
+  city,
 }: {
   day: DayView;
   meId: string;
@@ -237,7 +298,8 @@ function DayPanel({
   budget: string;
   code: string;
   groupName: string;
-  gyms: string[];
+  knownGyms: KnownGym[];
+  city: string;
 }) {
   const times = formatTimes(day.startTime, day.endTime);
   const count = day.participants.length;
@@ -263,12 +325,31 @@ function DayPanel({
           {times && <span>🕖 <span className="font-semibold">{times}</span></span>}
         </p>
       )}
+      {day.address && <p className="mt-1 text-sm text-dim">{day.address}</p>}
+      {day.gym && (
+        <div className="mt-3">
+          {day.lat !== null && day.lng !== null && <GymMap lat={day.lat} lng={day.lng} label={day.gym} className="h-40" />}
+          <a
+            href={googleMapsUrl(day, city)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-semibold hover:bg-fill"
+          >
+            🗺️ Open in Google Maps
+          </a>
+        </div>
+      )}
       {!day.gym && !times && !isOrganizer && (
         <p className="mt-2 text-sm text-muted">The organizer hasn&apos;t set the gym and time yet.</p>
       )}
       {isOrganizer && (
         <div className="mt-3">
-          <DayDetailsForm key={`${day.id}-${day.gym}-${day.startTime}-${day.endTime}`} day={day} gyms={gyms} />
+          <DayDetailsForm
+            key={`${day.id}-${day.gym}-${day.startTime}-${day.endTime}-${day.lat}`}
+            day={day}
+            knownGyms={knownGyms}
+            city={city}
+          />
         </div>
       )}
 
@@ -298,10 +379,14 @@ function DayPanel({
             <ActionButton
               action="join"
               target={day.id}
+              disabled={!day.startTime || !day.endTime}
               className={primaryButton}
             >
               I&apos;m climbing this day 🎁
             </ActionButton>
+            {(!day.startTime || !day.endTime) && (
+              <p className="mt-2 text-sm text-muted">You can join once the organizer sets the time.</p>
+            )}
           </div>
         ))}
       {day.drawn && !joined && (

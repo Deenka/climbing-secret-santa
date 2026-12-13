@@ -106,7 +106,7 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
   const { user } = await requireProfile(`/s/${code}`);
   const isOrganizer = exchange.organizerId === user.id;
   const [days, groupGyms] = await Promise.all([fetchDays(exchange.id), isOrganizer ? fetchGroupGyms(exchange.id) : []]);
-  const gyms = isOrganizer ? gymSuggestions(exchange.city, groupGyms) : [];
+  const gyms = isOrganizer ? gymSuggestions(exchange.city, groupGyms.map((g) => g.name)) : [];
   const views: DayView[] = await Promise.all(
     days.map(async (day): Promise<DayView> => {
       if (!day.drawn || !day.participants.some((p) => p.userId === user.id)) return day;
@@ -160,7 +160,8 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
         isOrganizer={isOrganizer}
         budget={exchange.budget}
         today={todayKey()}
-        gyms={gyms}
+        knownGyms={groupGyms}
+        city={exchange.city}
       />
 
       <p className="mt-6 text-center text-sm text-dim">

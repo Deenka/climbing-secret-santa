@@ -43,3 +43,18 @@ export function formatTimes(start: string, end: string): string {
 export function formatWhereWhen(day: { gym: string; startTime: string; endTime: string }): string {
   return [day.gym, formatTimes(day.startTime, day.endTime)].filter(Boolean).join(", ");
 }
+
+/**
+ * Opens the gym in Google Maps (the app on a phone). Searching by name and
+ * address shows Google's own place card, with directions and opening hours;
+ * a gym with only a pin opens at that pin.
+ */
+export function googleMapsUrl(place: { gym: string; address: string; lat: number | null; lng: number | null }, city = ""): string {
+  const query =
+    place.gym && place.address
+      ? `${place.gym}, ${place.address}`
+      : place.lat !== null && place.lng !== null
+        ? `${place.lat},${place.lng}`
+        : [place.gym, city].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}

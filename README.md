@@ -88,3 +88,10 @@ In the goat's menu, the **🤖 Your AI** tab lets a visitor chat with Gruff, the
 - **Forgot password?** on the sign-in page emails a code (through Neon Auth) and lets people set a new password, then signs them in.
 - **"Your Secret Santa match is ready"** goes to everyone in a day when the organizer draws names. It doesn't say who they drew; the link opens the app, where they unwrap it. It's sent through Resend from `MAIL_FROM`. Until a domain is verified in Resend, Resend only delivers to the Resend account's own address; the draw works either way.
 - **Link previews**: invite links show the group name, its Santa days and the budget, with the picture in `src/app/opengraph-image.png` (`node scripts/make-og-image.mjs` redraws it).
+
+### Sessions, gyms and maps
+
+- A date can hold several **sessions** (e.g. 11:00 at one gym, 19:00 at another). Each has a gym and a required start and end time; people can join once the time is set.
+- **No double-booking:** nobody can join two sessions whose times overlap on the same date (in any group), and the organizer can't move a session's time onto someone's other session.
+- **Picking a gym:** the crew's earlier gyms as quick picks, a free map search (OpenStreetMap's Nominatim, run on the server with the app's name as its usage policy asks), or "Add your own gym" with a name, an address and a pin dropped by tapping the map.
+- Every session shows a small map (Leaflet with OpenStreetMap tiles) and an **Open in Google Maps** button.

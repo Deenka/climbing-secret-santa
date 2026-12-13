@@ -105,3 +105,12 @@ ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym text NOT NULL DEFAULT '';
 ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS gym text NOT NULL DEFAULT '';
 ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS start_time text NOT NULL DEFAULT '';
 ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS end_time text NOT NULL DEFAULT '';
+
+-- Several sessions can share a date (e.g. 11:00 at one gym, 19:00 at
+-- another), so a date is no longer unique within a group. Each session can
+-- carry the gym's address and map position.
+ALTER TABLE santa_days DROP CONSTRAINT IF EXISTS santa_days_exchange_id_day_key;
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS lng double precision;
+CREATE INDEX IF NOT EXISTS santa_days_exchange_day ON santa_days (exchange_id, day);
