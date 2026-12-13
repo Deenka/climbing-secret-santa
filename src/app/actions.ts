@@ -158,6 +158,37 @@ export async function joinDayAction(dayId: string): Promise<FormState> {
   return null;
 }
 
+/**
+ * "Switch to this session": leaves the clashing sessions the user is in and
+ * joins this one. `target` is "from1+from2,toDayId". If the join still
+ * fails, the user is put back where they were.
+ */
+export async function switchDayAction(target: string): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return { error: SIGN_IN_FIRST };
+  const [fromPart, toId] = String(target ?? "").split(",");
+  const fromIds = (fromPart ?? "").split("+");
+  if (!isUuid(toId) || fromIds.length === 0 || !fromIds.every(isUuid)) return DAY_NOT_FOUND;
+  const left: string[] = [];
+  for (const fromId of fromIds) {
+    if (await leaveDay(fromId, user.id)) left.push(fromId);
+    else {
+      for (const back of left) await joinDay(back, user.id);
+      return { error: "Names are already drawn for one of your other sessions, so you can't leave it." };
+    }
+  }
+  const { result, clashWith } = await joinDay(toId, user.id);
+  if (result !== "joined" && result !== "already") {
+    for (const back of left) await joinDay(back, user.id);
+    refresh();
+    if (result === "clash") return { error: `You're also in ${clashWith} at the same time. Leave that one too.` };
+    if (result === "notime") return { error: "The organizer hasn't set the time for this session yet." };
+    return { error: "Names have already been drawn for this session." };
+  }
+  refresh();
+  return null;
+}
+
 export async function leaveDayAction(dayId: string): Promise<FormState> {
   const user = await getUser();
   if (!user) return { error: SIGN_IN_FIRST };
@@ -307,6 +338,10 @@ export async function updateDayAction(dayId: string, _previous: FormResult, form
     return fail(`${clashing.join(", ")} would be in two sessions at once with that time. Pick another time, or ask them to leave one.`);
   }
   if (!saved) return fail("Only the organizer can change where and when.");
+  // "I'm climbing in this session too": the organizer is counted like
+  // everyone else. If they're in a clashing session, the day panel shows it
+  // with a Switch button, so the save itself still succeeds.
+  if (formData.get("imIn") === "on") await joinDay(dayId, user.id);
   refresh();
   return { notice: "Saved." };
 }

@@ -8,8 +8,8 @@ import { GymMap } from "@/components/GymMap";
 import { GiftIdeas } from "@/components/GiftIdeas";
 import { InstagramLink } from "@/components/InstagramLink";
 import { RevealMatch } from "@/components/RevealMatch";
-import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, googleMapsUrl, primaryButton, secondaryButton } from "@/components/ui";
-import type { KnownGym, Profile, SantaDay, StoredIdea } from "@/lib/db";
+import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, googleMapsUrl, primaryButton, secondaryButton, sessionsOverlap } from "@/components/ui";
+import type { KnownGym, MySession, Profile, SantaDay, StoredIdea } from "@/lib/db";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
 
 export interface DayView extends SantaDay {
@@ -40,7 +40,10 @@ export function SantaCalendar({
   groupName,
   knownGyms,
   city,
+  mySessions,
 }: {
+  /** Every upcoming session the viewer is in, in any group, to spot clashes. */
+  mySessions: MySession[];
   groupName: string;
   /** Gyms the crew used before, for the organizer's quick picks. */
   knownGyms: KnownGym[];
@@ -267,6 +270,7 @@ export function SantaCalendar({
             groupName={groupName}
             knownGyms={knownGyms}
             city={city}
+            mySessions={mySessions}
           />
         ) : (
           <div className="frost rounded-2xl p-5 text-dim">
@@ -291,7 +295,9 @@ function DayPanel({
   groupName,
   knownGyms,
   city,
+  mySessions,
 }: {
+  mySessions: MySession[];
   day: DayView;
   meId: string;
   isOrganizer: boolean;
@@ -305,6 +311,8 @@ function DayPanel({
   const count = day.participants.length;
   const joined = day.participants.some((p) => p.userId === meId);
   const missing = Math.max(0, MIN_PARTICIPANTS - count);
+  // Sessions the viewer is already in at the same time, here or in another group.
+  const clashes = joined || day.drawn ? [] : mySessions.filter((s) => s.dayId !== day.id && sessionsOverlap(s, day));
 
   return (
     <div className="frost rounded-2xl p-5">
@@ -349,6 +357,7 @@ function DayPanel({
             day={day}
             knownGyms={knownGyms}
             city={city}
+            meIn={joined}
           />
         </div>
       )}
@@ -376,16 +385,53 @@ function DayPanel({
           </div>
         ) : (
           <div className="mt-4">
-            <ActionButton
-              action="join"
-              target={day.id}
-              disabled={!day.startTime || !day.endTime}
-              className={primaryButton}
-            >
-              I&apos;m climbing this day 🎁
-            </ActionButton>
-            {(!day.startTime || !day.endTime) && (
-              <p className="mt-2 text-sm text-muted">You can join once the organizer sets the time.</p>
+            {clashes.length > 0 ? (
+              <div className="rounded-xl border border-gift/50 bg-gift-soft/30 p-3 text-sm">
+                <p>
+                  ⏰ You&apos;re already in{" "}
+                  {clashes.map((c, i) => (
+                    <span key={c.dayId}>
+                      {i > 0 && " and "}
+                      <a href={`/s/${c.inviteCode}`} className="font-semibold underline">
+                        {c.groupName}
+                      </a>
+                      {" "}({[c.gym, formatTimes(c.startTime, c.endTime) || "all day"].filter(Boolean).join(", ")})
+                    </span>
+                  ))}{" "}
+                  at the same time. You can only be in one session at a time.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {clashes.every((c) => !c.drawn) && day.startTime && day.endTime ? (
+                    <ActionButton
+                      action="switch"
+                      target={`${clashes.map((c) => c.dayId).join("+")},${day.id}`}
+                      className={primaryButton}
+                    >
+                      {clashes.length > 1 ? "Leave those and join this one 🎁" : "Switch to this session 🎁"}
+                    </ActionButton>
+                  ) : (
+                    <p className="text-muted">
+                      {day.startTime && day.endTime
+                        ? "Names are already drawn there, so you can't switch."
+                        : "You can join once the organizer sets the time."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <ActionButton
+                  action="join"
+                  target={day.id}
+                  disabled={!day.startTime || !day.endTime}
+                  className={primaryButton}
+                >
+                  I&apos;m climbing this day 🎁
+                </ActionButton>
+                {(!day.startTime || !day.endTime) && (
+                  <p className="mt-2 text-sm text-muted">You can join once the organizer sets the time.</p>
+                )}
+              </>
             )}
           </div>
         ))}

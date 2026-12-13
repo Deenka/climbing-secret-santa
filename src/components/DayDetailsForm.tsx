@@ -27,7 +27,18 @@ interface Place {
  * pin dropped by tapping the map). Both times are required, so the app can
  * stop anyone being in two sessions at once.
  */
-export function DayDetailsForm({ day, knownGyms, city }: { day: SantaDay; knownGyms: KnownGym[]; city: string }) {
+export function DayDetailsForm({
+  day,
+  knownGyms,
+  city,
+  meIn,
+}: {
+  day: SantaDay;
+  knownGyms: KnownGym[];
+  city: string;
+  /** Whether the organizer is already in this session. */
+  meIn: boolean;
+}) {
   const unset = !day.gym || !day.startTime || !day.endTime;
   const [open, setOpen] = useState(unset);
   const [place, setPlace] = useState<Place>({ gym: day.gym, address: day.address, lat: day.lat, lng: day.lng });
@@ -220,6 +231,12 @@ export function DayDetailsForm({ day, knownGyms, city }: { day: SantaDay; knownG
         </label>
       </div>
 
+      {!meIn && !day.drawn && (
+        <label className="mt-4 flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="imIn" defaultChecked={unset} className="h-4 w-4 accent-[#d81e3a]" />
+          I&apos;m climbing in this session too (count me in the draw)
+        </label>
+      )}
       {state && "error" in state && (
         <p role="alert" className={`${errorBox} mt-3`}>
           {state.error}

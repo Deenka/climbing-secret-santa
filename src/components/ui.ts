@@ -58,3 +58,18 @@ export function googleMapsUrl(place: { gym: string; address: string; lat: number
         : [place.gym, city].filter(Boolean).join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
+
+/**
+ * Whether two sessions on the same date overlap. A missing start counts as
+ * 00:00 and a missing end as 24:00, as in the database check. Back-to-back
+ * sessions (one ends at 12:00, the next starts at 12:00) don't clash.
+ */
+export function sessionsOverlap(
+  a: { date: string; startTime: string; endTime: string },
+  b: { date: string; startTime: string; endTime: string },
+): boolean {
+  if (a.date !== b.date) return false;
+  const start = (t: string) => t || "00:00";
+  const end = (t: string) => t || "24:00";
+  return start(a.startTime) < end(b.endTime) && start(b.startTime) < end(a.endTime);
+}

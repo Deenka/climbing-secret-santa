@@ -602,3 +602,36 @@ export async function fetchDrawEmailContext(dayId: string): Promise<
     people: rows.map((row) => ({ name: row.person_name as string, email: row.email as string })).filter((p) => p.email),
   };
 }
+
+/** A session the user is in, in any group: used to spot clashes before they press Join. */
+export interface MySession {
+  dayId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  gym: string;
+  drawn: boolean;
+  groupName: string;
+  inviteCode: string;
+}
+
+export async function fetchMySessions(userId: string): Promise<MySession[]> {
+  const rows = await sql()`
+    SELECT d.id, to_char(d.day, 'YYYY-MM-DD') AS date, d.start_time, d.end_time, d.gym,
+           d.drawn_at IS NOT NULL AS drawn, e.name, e.invite_code
+    FROM participants p
+    JOIN santa_days d ON d.id = p.day_id
+    JOIN exchanges e ON e.id = d.exchange_id
+    WHERE p.user_id = ${userId} AND d.day >= current_date - 1
+    ORDER BY d.day, d.start_time`;
+  return rows.map((row) => ({
+    dayId: row.id as string,
+    date: row.date as string,
+    startTime: row.start_time as string,
+    endTime: row.end_time as string,
+    gym: row.gym as string,
+    drawn: row.drawn as boolean,
+    groupName: row.name as string,
+    inviteCode: row.invite_code as string,
+  }));
+}

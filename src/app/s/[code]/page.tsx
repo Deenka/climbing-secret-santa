@@ -7,7 +7,7 @@ import { SantaCalendar, type DayView } from "@/components/SantaCalendar";
 import { card, formatBudget, formatDate, formatTimes, primaryButton, secondaryButton } from "@/components/ui";
 import { getUser } from "@/lib/auth/server";
 import { GroupDetailsForm } from "@/components/GroupDetailsForm";
-import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchGroupGyms, fetchMyIdeas, fetchRecipient } from "@/lib/db";
+import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchGroupGyms, fetchMyIdeas, fetchMySessions, fetchRecipient } from "@/lib/db";
 import { gymSuggestions } from "@/lib/gym-names";
 import { buildOwnAiPrompt } from "@/lib/gifts/recommend";
 import { requireProfile } from "@/lib/profile";
@@ -105,7 +105,11 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
 
   const { user } = await requireProfile(`/s/${code}`);
   const isOrganizer = exchange.organizerId === user.id;
-  const [days, groupGyms] = await Promise.all([fetchDays(exchange.id), isOrganizer ? fetchGroupGyms(exchange.id) : []]);
+  const [days, groupGyms, mySessions] = await Promise.all([
+    fetchDays(exchange.id),
+    isOrganizer ? fetchGroupGyms(exchange.id) : [],
+    fetchMySessions(user.id),
+  ]);
   const gyms = isOrganizer ? gymSuggestions(exchange.city, groupGyms.map((g) => g.name)) : [];
   const views: DayView[] = await Promise.all(
     days.map(async (day): Promise<DayView> => {
@@ -162,6 +166,7 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
         today={todayKey()}
         knownGyms={groupGyms}
         city={exchange.city}
+        mySessions={mySessions}
       />
 
       <p className="mt-6 text-center text-sm text-dim">

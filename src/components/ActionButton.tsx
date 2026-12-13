@@ -7,6 +7,7 @@ import {
   joinDayAction,
   leaveDayAction,
   removeDayAction,
+  switchDayAction,
   resetDayAction,
   type FormState,
 } from "@/app/actions";
@@ -18,6 +19,7 @@ const ACTIONS = {
   draw: drawDayAction,
   reset: resetDayAction,
   removeDay: removeDayAction,
+  switch: switchDayAction,
   deleteExchange: deleteExchangeAction,
 } satisfies Record<string, (target: string) => Promise<FormState>>;
 
