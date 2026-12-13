@@ -219,7 +219,7 @@ export async function deleteExchangeAction(code: string): Promise<FormState> {
   const exchange = typeof code === "string" ? await fetchExchangeByCode(code) : undefined;
   if (!exchange) return NOT_FOUND;
   if (!(await deleteExchange(exchange.id, user.id))) return { error: "Only the organizer can delete it." };
-  redirect("/");
+  redirect("/my");
 }
 
 /* ---------- Gift ideas ---------- */

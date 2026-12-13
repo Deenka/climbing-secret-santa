@@ -5,6 +5,12 @@ import { updateDayAction } from "@/app/actions";
 import { errorBox, inputClass, primaryButton, secondaryButton } from "@/components/ui";
 import type { SantaDay } from "@/lib/db";
 
+/**
+ * iPhone Safari gives time fields a fixed minimum width and its own look,
+ * which pushed them out of a two-column row; this keeps them inside it.
+ */
+const timeInput = "block min-w-0 max-w-full appearance-none text-left [&::-webkit-date-and-time-value]:text-left";
+
 /** The organizer sets where and when the crew climbs on one Santa day. */
 export function DayDetailsForm({ day, gyms }: { day: SantaDay; gyms: string[] }) {
   const unset = !day.gym && !day.startTime;
@@ -47,13 +53,13 @@ export function DayDetailsForm({ day, gyms }: { day: SantaDay; gyms: string[] })
         </datalist>
       </label>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <label className="block text-sm font-medium">
+        <label className="block min-w-0 text-sm font-medium">
           From
-          <input name="startTime" type="time" defaultValue={typed?.startTime ?? day.startTime} className={inputClass} />
+          <input name="startTime" type="time" defaultValue={typed?.startTime ?? day.startTime} className={`${inputClass} ${timeInput}`} />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="block min-w-0 text-sm font-medium">
           Until <span className="font-normal text-muted">(optional)</span>
-          <input name="endTime" type="time" defaultValue={typed?.endTime ?? day.endTime} className={inputClass} />
+          <input name="endTime" type="time" defaultValue={typed?.endTime ?? day.endTime} className={`${inputClass} ${timeInput}`} />
         </label>
       </div>
       {state && "error" in state && (

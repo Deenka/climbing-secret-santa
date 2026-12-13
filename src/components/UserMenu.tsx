@@ -24,6 +24,9 @@ export async function UserMenu() {
           🐐 Inbox
         </Link>
       )}
+      <Link href="/my" className={link}>
+        🎁 <span className="hidden sm:inline">My Santas</span>
+      </Link>
       <Link href="/profile" className={`${link} max-w-40 truncate`}>
         {user.name}
       </Link>
