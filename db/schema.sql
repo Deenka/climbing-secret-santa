@@ -98,3 +98,10 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 
 CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created_at DESC);
+
+-- Where and when the crew climbs. The group's usual gym fills in each new day;
+-- the organizer can change any day's gym and time. Times are "HH:MM", or ''.
+ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym text NOT NULL DEFAULT '';
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS gym text NOT NULL DEFAULT '';
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS start_time text NOT NULL DEFAULT '';
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS end_time text NOT NULL DEFAULT '';

@@ -3,10 +3,11 @@
 import { useMemo, useState, useTransition } from "react";
 import { addDayAction } from "@/app/actions";
 import { ActionButton } from "@/components/ActionButton";
+import { DayDetailsForm } from "@/components/DayDetailsForm";
 import { GiftIdeas } from "@/components/GiftIdeas";
 import { InstagramLink } from "@/components/InstagramLink";
 import { RevealMatch } from "@/components/RevealMatch";
-import { errorBox, formatDate, primaryButton, secondaryButton } from "@/components/ui";
+import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, primaryButton, secondaryButton } from "@/components/ui";
 import type { Profile, SantaDay, StoredIdea } from "@/lib/db";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
 
@@ -35,7 +36,12 @@ export function SantaCalendar({
   isOrganizer,
   budget,
   today,
+  groupName,
+  gyms,
 }: {
+  groupName: string;
+  /** Gym suggestions for the organizer. */
+  gyms: string[];
   code: string;
   days: DayView[];
   meId: string;
@@ -180,7 +186,10 @@ export function SantaCalendar({
                     day.date === selected ? "border-brand bg-brand text-white" : "border-line-strong hover:bg-fill"
                   } ${day.date < today ? "opacity-60" : ""}`}
                 >
-                  {formatDate(day.date, true)} · {day.drawn ? "🎁" : `${day.participants.length}🧗`}
+                  {formatDate(day.date, true)}
+                  {day.gym && <span className="opacity-80"> · {day.gym.length > 18 ? `${day.gym.slice(0, 17)}…` : day.gym}</span>}
+                  {" · "}
+                  {day.drawn ? "🎁" : `${day.participants.length}🧗`}
                 </button>
               ))}
             </div>
@@ -190,7 +199,15 @@ export function SantaCalendar({
 
       <section>
         {selectedDay ? (
-          <DayPanel day={selectedDay} meId={meId} isOrganizer={isOrganizer} budget={budget} />
+          <DayPanel
+            day={selectedDay}
+            meId={meId}
+            isOrganizer={isOrganizer}
+            budget={budget}
+            code={code}
+            groupName={groupName}
+            gyms={gyms}
+          />
         ) : (
           <div className="frost rounded-2xl p-5 text-dim">
             {days.length === 0
@@ -205,7 +222,24 @@ export function SantaCalendar({
   );
 }
 
-function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: string; isOrganizer: boolean; budget: string }) {
+function DayPanel({
+  day,
+  meId,
+  isOrganizer,
+  budget,
+  code,
+  groupName,
+  gyms,
+}: {
+  day: DayView;
+  meId: string;
+  isOrganizer: boolean;
+  budget: string;
+  code: string;
+  groupName: string;
+  gyms: string[];
+}) {
+  const times = formatTimes(day.startTime, day.endTime);
   const count = day.participants.length;
   const joined = day.participants.some((p) => p.userId === meId);
   const missing = Math.max(0, MIN_PARTICIPANTS - count);
@@ -222,6 +256,21 @@ function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: stri
           {day.drawn ? "Names drawn" : missing ? `Needs ${missing} more` : "Enough people to draw"}
         </span>
       </div>
+
+      {(day.gym || times) && (
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-base">
+          {day.gym && <span>📍 <span className="font-semibold">{day.gym}</span></span>}
+          {times && <span>🕖 <span className="font-semibold">{times}</span></span>}
+        </p>
+      )}
+      {!day.gym && !times && !isOrganizer && (
+        <p className="mt-2 text-sm text-muted">The organizer hasn&apos;t set the gym and time yet.</p>
+      )}
+      {isOrganizer && (
+        <div className="mt-3">
+          <DayDetailsForm key={`${day.id}-${day.gym}-${day.startTime}-${day.endTime}`} day={day} gyms={gyms} />
+        </div>
+      )}
 
       {day.drawn && day.recipient && (
         <div className="mt-4">
@@ -249,7 +298,6 @@ function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: stri
             <ActionButton
               action="join"
               target={day.id}
-              confirmText={`Join the Secret Santa on ${formatDate(day.date)}? You'll buy a present for whoever you draw.`}
               className={primaryButton}
             >
               I&apos;m climbing this day 🎁
@@ -279,6 +327,7 @@ function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: stri
         <div className="mt-5 border-t border-line pt-4">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">Organizer</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
+            {day.drawn && <TellGroupButton day={day} code={code} groupName={groupName} budget={budget} />}
             {day.drawn ? (
               <ActionButton
                 action="reset"
@@ -314,5 +363,27 @@ function DayPanel({ day, meId, isOrganizer, budget }: { day: DayView; meId: stri
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * After the draw, opens WhatsApp with a ready message for the group chat:
+ * names are drawn, open the link to see who you're buying for. It never
+ * names anyone's match. On a phone it opens the app; on a computer, WhatsApp Web.
+ */
+function TellGroupButton({ day, code, groupName, budget }: { day: DayView; code: string; groupName: string; budget: string }) {
+  function share() {
+    const link = `${window.location.origin}/s/${code}`;
+    const text = [
+      `🎁 Names are drawn for ${groupName}, ${[formatDate(day.date), formatWhereWhen(day)].filter(Boolean).join(", ")}!`,
+      `Open the link to unwrap who you're buying for${budget ? ` (budget ${formatBudget(budget)})` : ""}. Keep it secret 🤫`,
+      link,
+    ].join("\n");
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  }
+  return (
+    <button type="button" onClick={share} className="rounded-lg bg-[#1f9d55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#188a49]">
+      💬 Tell the group on WhatsApp
+    </button>
   );
 }

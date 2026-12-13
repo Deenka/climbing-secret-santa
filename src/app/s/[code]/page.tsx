@@ -4,10 +4,11 @@ import { Suspense } from "react";
 import { ActionButton } from "@/components/ActionButton";
 import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { SantaCalendar, type DayView } from "@/components/SantaCalendar";
-import { card, formatBudget, formatDate, primaryButton, secondaryButton } from "@/components/ui";
+import { card, formatBudget, formatDate, formatTimes, primaryButton, secondaryButton } from "@/components/ui";
 import { getUser } from "@/lib/auth/server";
-import { CityForm } from "@/components/CityForm";
-import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchMyIdeas, fetchRecipient } from "@/lib/db";
+import { GroupDetailsForm } from "@/components/GroupDetailsForm";
+import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchGroupGyms, fetchMyIdeas, fetchRecipient } from "@/lib/db";
+import { gymSuggestions } from "@/lib/gym-names";
 import { buildOwnAiPrompt } from "@/lib/gifts/recommend";
 import { requireProfile } from "@/lib/profile";
 
@@ -17,7 +18,10 @@ export async function generateMetadata({ params }: PageProps<"/s/[code]">): Prom
   const exchange = await fetchExchangeByCode(code);
   if (!exchange) return { title: "Secret Santa not found · Climbing Secret Santa" };
   const days = await fetchDays(exchange.id);
-  const dates = days.map((day) => formatDate(day.date, true));
+  // "Fri 26 Dec at The Castle 18:00"
+  const dates = days.map((day) =>
+    [formatDate(day.date, true), day.gym && `at ${day.gym}`, day.startTime].filter(Boolean).join(" "),
+  );
   const details = [
     dates.length > 0 && `${dates.length === 1 ? "Santa day" : `${dates.length} Santa days`}: ${dates.slice(0, 4).join(", ")}${dates.length > 4 ? "…" : ""}`,
     exchange.budget && `Budget ${formatBudget(exchange.budget)}`,
@@ -72,7 +76,7 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
       </h1>
       <p className="mt-2 text-dim">
         {exchange.budget ? `Budget ${formatBudget(exchange.budget)} · ` : ""}
-        {exchange.city ? `📍 ${exchange.city} · ` : ""}Pick the days you&apos;re climbing and join the draw
+        {exchange.gym || exchange.city ? `📍 ${[exchange.gym, exchange.city].filter(Boolean).join(", ")} · ` : ""}Pick the days you&apos;re climbing and join the draw
       </p>
     </div>
   );
@@ -85,6 +89,7 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
         <div className={`${card} mx-auto max-w-lg text-center`}>
           <p className="text-lg">🎄 You&apos;ve been invited to this Secret Santa!</p>
           <p className="mt-1 text-dim">Create an account with your email and Instagram handle to join.</p>
+          <UpcomingDays exchangeId={exchange.id} />
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link href={`/auth/sign-up?next=${next}`} className={primaryButton}>
               Create an account
@@ -100,7 +105,8 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
 
   const { user } = await requireProfile(`/s/${code}`);
   const isOrganizer = exchange.organizerId === user.id;
-  const days = await fetchDays(exchange.id);
+  const [days, groupGyms] = await Promise.all([fetchDays(exchange.id), isOrganizer ? fetchGroupGyms(exchange.id) : []]);
+  const gyms = isOrganizer ? gymSuggestions(exchange.city, groupGyms) : [];
   const views: DayView[] = await Promise.all(
     days.map(async (day): Promise<DayView> => {
       if (!day.drawn || !day.participants.some((p) => p.userId === user.id)) return day;
@@ -135,17 +141,26 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
             are matched for it.
           </p>
           <CopyInviteLink code={exchange.inviteCode} />
-          <CityForm code={exchange.inviteCode} city={exchange.city} />
+          <GroupDetailsForm
+            code={exchange.inviteCode}
+            name={exchange.name}
+            budget={exchange.budget}
+            city={exchange.city}
+            gym={exchange.gym}
+            gyms={gyms}
+          />
         </section>
       )}
 
       <SantaCalendar
         code={exchange.inviteCode}
+        groupName={exchange.name}
         days={views}
         meId={user.id}
         isOrganizer={isOrganizer}
         budget={exchange.budget}
         today={todayKey()}
+        gyms={gyms}
       />
 
       <p className="mt-6 text-center text-sm text-dim">
@@ -168,5 +183,24 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
         </div>
       )}
     </>
+  );
+}
+
+/** The upcoming Santa days with gym and time, so people see what they're joining before signing up. */
+async function UpcomingDays({ exchangeId }: { exchangeId: string }) {
+  const today = todayKey();
+  const days = (await fetchDays(exchangeId)).filter((day) => day.date >= today);
+  if (days.length === 0) return null;
+  return (
+    <ul className="mt-4 space-y-1.5 text-left text-sm">
+      {days.slice(0, 6).map((day) => (
+        <li key={day.id} className="rounded-lg bg-fill/50 px-3 py-2">
+          <span className="font-semibold">{formatDate(day.date, true)}</span>
+          {day.gym && <span> · 📍 {day.gym}</span>}
+          {(day.startTime || day.endTime) && <span> · 🕖 {formatTimes(day.startTime, day.endTime)}</span>}
+          <span className="text-muted"> · {day.drawn ? "names drawn" : `${day.participants.length} in`}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -30,3 +30,16 @@ export function formatBudget(budget: string): string {
   const trimmed = budget.trim();
   return /^\d+([.,]\d{1,2})?$/.test(trimmed) ? `£${trimmed}` : trimmed;
 }
+
+/** "18:00–21:00", "from 18:00", or "" when no time is set. */
+export function formatTimes(start: string, end: string): string {
+  if (start && end) return `${start}–${end}`;
+  if (start) return `from ${start}`;
+  if (end) return `until ${end}`;
+  return "";
+}
+
+/** "The Castle, 18:00–21:00": where and when, for messages and previews. */
+export function formatWhereWhen(day: { gym: string; startTime: string; endTime: string }): string {
+  return [day.gym, formatTimes(day.startTime, day.endTime)].filter(Boolean).join(", ");
+}

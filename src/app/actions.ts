@@ -21,14 +21,15 @@ import {
   fetchGiftContext,
   saveDraw,
   saveProfile,
-  updateExchangeCity,
+  updateDayDetails,
+  updateExchangeDetails,
 } from "@/lib/db";
 import { CLIMBING_STYLES, LEVELS, type ClimbingStyle, type Level } from "@/lib/gifts/catalog";
 import { suggestGifts } from "@/lib/gifts/suggest";
 import { drawPairs, MIN_PARTICIPANTS, newInviteCode, normalizeInstagram } from "@/lib/draw";
 import { safeNext } from "@/lib/paths";
 import { emailMatchesReady } from "@/lib/notify";
-import { formatBudget, formatDate } from "@/components/ui";
+import { formatBudget, formatDate, formatWhereWhen } from "@/components/ui";
 
 export type FormState = { error: string } | { notice: string } | null;
 
@@ -70,6 +71,7 @@ export async function createExchangeAction(_previous: FormResult, formData: Form
     name,
     budget: field(formData, "budget", 40),
     city: field(formData, "city", 60),
+    gym: field(formData, "gym", 80),
     organizerId: user.id,
   });
   redirect(`/s/${inviteCode}`);
@@ -193,7 +195,7 @@ async function sendMatchEmails(dayId: string) {
     const protocol = head.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
     await emailMatchesReady({
       exchangeName: context.exchangeName,
-      dateLabel: formatDate(context.date),
+      dateLabel: [formatDate(context.date), formatWhereWhen(context)].filter(Boolean).join(", "),
       budget: context.budget ? formatBudget(context.budget) : "",
       link: `${protocol}://${host}/s/${context.inviteCode}`,
       people: context.people,
@@ -249,15 +251,41 @@ export async function chooseGiftAction(dayId: string, key: string | null): Promi
   return null;
 }
 
-/** Sets the city the group climbs in. Organizer only. */
-export async function updateCityAction(code: string, _previous: FormResult, formData: FormData): Promise<FormResult> {
+/** Renames the group and sets its budget, city and usual gym. Organizer only. */
+export async function updateExchangeAction(code: string, _previous: FormResult, formData: FormData): Promise<FormResult> {
   const user = await getUser();
   const fail = (error: string): FormResult => ({ error, values: typed(formData) });
   if (!user) return fail(SIGN_IN_FIRST);
   const exchange = typeof code === "string" ? await fetchExchangeByCode(code) : undefined;
   if (!exchange) return fail(NOT_FOUND.error);
-  if (!(await updateExchangeCity(exchange.id, user.id, field(formData, "city", 60)))) {
-    return fail("Only the organizer can change the city.");
+  const name = field(formData, "name", 80);
+  if (!name) return fail("Give it a name, e.g. “Crag crew Christmas”.");
+  const saved = await updateExchangeDetails(exchange.id, user.id, {
+    name,
+    budget: field(formData, "budget", 40),
+    city: field(formData, "city", 60),
+    gym: field(formData, "gym", 80),
+  });
+  if (!saved) return fail("Only the organizer can change these.");
+  refresh();
+  return { notice: "Saved." };
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Sets where and when the crew climbs on a day. Organizer only. */
+export async function updateDayAction(dayId: string, _previous: FormResult, formData: FormData): Promise<FormResult> {
+  const user = await getUser();
+  const fail = (error: string): FormResult => ({ error, values: typed(formData) });
+  if (!user) return fail(SIGN_IN_FIRST);
+  if (!isUuid(dayId)) return fail(DAY_NOT_FOUND.error);
+  const gym = field(formData, "gym", 80);
+  const startTime = field(formData, "startTime", 5);
+  const endTime = field(formData, "endTime", 5);
+  if ((startTime && !TIME.test(startTime)) || (endTime && !TIME.test(endTime))) return fail("Use times like 18:30.");
+  if (startTime && endTime && endTime <= startTime) return fail("The end time should be after the start time.");
+  if (!(await updateDayDetails(dayId, user.id, { gym, startTime, endTime }))) {
+    return fail("Only the organizer can change where and when.");
   }
   refresh();
   return { notice: "Saved." };

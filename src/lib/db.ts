@@ -85,6 +85,8 @@ export interface Exchange {
   budget: string;
   /** Where the group climbs, for gym gift card ideas. */
   city: string;
+  /** The gym the crew usually climbs at. New days start with it. */
+  gym: string;
   organizerId: string;
 }
 
@@ -102,18 +104,19 @@ function toExchange(row: Row): Exchange {
     name: row.name as string,
     budget: row.budget as string,
     city: (row.city as string | null) ?? "",
+    gym: (row.gym as string | null) ?? "",
     organizerId: row.organizer_id as string,
   };
 }
 
 export async function insertExchange(input: Omit<Exchange, "id">): Promise<void> {
   await sql()`
-    INSERT INTO exchanges (invite_code, name, budget, city, organizer_id)
-    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.city}, ${input.organizerId})`;
+    INSERT INTO exchanges (invite_code, name, budget, city, gym, organizer_id)
+    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.city}, ${input.gym}, ${input.organizerId})`;
 }
 
 export async function fetchExchangeByCode(code: string): Promise<Exchange | undefined> {
-  const rows = await sql()`SELECT id, invite_code, name, budget, city, organizer_id FROM exchanges WHERE invite_code = ${code}`;
+  const rows = await sql()`SELECT id, invite_code, name, budget, city, gym, organizer_id FROM exchanges WHERE invite_code = ${code}`;
   return rows[0] ? toExchange(rows[0]) : undefined;
 }
 
@@ -151,6 +154,11 @@ export async function deleteExchange(exchangeId: string, organizerId: string): P
 export interface SantaDay {
   id: string;
   date: string;
+  /** Where the crew climbs that day, e.g. "The Castle". May be empty. */
+  gym: string;
+  /** "18:00", or "" when not set. */
+  startTime: string;
+  endTime: string;
   drawn: boolean;
   participants: Pick<Profile, "userId" | "name" | "instagram">[];
 }
@@ -158,7 +166,7 @@ export interface SantaDay {
 export async function fetchDays(exchangeId: string): Promise<SantaDay[]> {
   const [days, people] = await Promise.all([
     sql()`
-      SELECT id, to_char(day, 'YYYY-MM-DD') AS day, drawn_at IS NOT NULL AS drawn
+      SELECT id, to_char(day, 'YYYY-MM-DD') AS day, gym, start_time, end_time, drawn_at IS NOT NULL AS drawn
       FROM santa_days WHERE exchange_id = ${exchangeId}::uuid ORDER BY day`,
     sql()`
       SELECT p.day_id, pr.user_id, pr.name, pr.instagram
@@ -171,6 +179,9 @@ export async function fetchDays(exchangeId: string): Promise<SantaDay[]> {
   return days.map((day) => ({
     id: day.id as string,
     date: day.day as string,
+    gym: (day.gym as string) ?? "",
+    startTime: (day.start_time as string) ?? "",
+    endTime: (day.end_time as string) ?? "",
     drawn: day.drawn as boolean,
     participants: people
       .filter((person) => person.day_id === day.id)
@@ -185,9 +196,16 @@ export async function fetchDays(exchangeId: string): Promise<SantaDay[]> {
 /** Adds a Secret Santa day. Organizer only, and not in the past. Returns whether it was added. */
 export async function insertDay(exchangeId: string, organizerId: string, date: string): Promise<boolean> {
   const rows = await sql()`
-    INSERT INTO santa_days (exchange_id, day)
-    SELECT id, ${date}::date FROM exchanges
-    WHERE id = ${exchangeId}::uuid AND organizer_id = ${organizerId}
+    -- A new day starts at the group's usual gym, at the same time as its
+    -- latest day, so the organizer only changes what's different.
+    INSERT INTO santa_days (exchange_id, day, gym, start_time, end_time)
+    SELECT e.id, ${date}::date,
+           COALESCE(NULLIF(e.gym, ''), last.gym, ''), COALESCE(last.start_time, ''), COALESCE(last.end_time, '')
+    FROM exchanges e
+    LEFT JOIN LATERAL (
+      SELECT gym, start_time, end_time FROM santa_days d WHERE d.exchange_id = e.id ORDER BY d.day DESC LIMIT 1
+    ) last ON true
+    WHERE e.id = ${exchangeId}::uuid AND e.organizer_id = ${organizerId}
       AND ${date}::date >= current_date - 1
     ON CONFLICT (exchange_id, day) DO NOTHING
     RETURNING id`;
@@ -289,12 +307,40 @@ export async function resetDraw(dayId: string, organizerId: string): Promise<boo
   return reset.length === 1;
 }
 
-/** Sets where the group climbs. Organizer only. */
-export async function updateExchangeCity(exchangeId: string, organizerId: string, city: string): Promise<boolean> {
+/** Renames the group and sets its budget, city and usual gym. Organizer only. */
+export async function updateExchangeDetails(
+  exchangeId: string,
+  organizerId: string,
+  details: Pick<Exchange, "name" | "budget" | "city" | "gym">,
+): Promise<boolean> {
   const rows = await sql()`
-    UPDATE exchanges SET city = ${city}
+    UPDATE exchanges
+    SET name = ${details.name}, budget = ${details.budget}, city = ${details.city}, gym = ${details.gym}
     WHERE id = ${exchangeId}::uuid AND organizer_id = ${organizerId} RETURNING id`;
   return rows.length > 0;
+}
+
+/** Sets where and when the crew climbs on a day. Organizer only; works after the draw too. */
+export async function updateDayDetails(
+  dayId: string,
+  organizerId: string,
+  details: Pick<SantaDay, "gym" | "startTime" | "endTime">,
+): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE santa_days d
+    SET gym = ${details.gym}, start_time = ${details.startTime}, end_time = ${details.endTime}
+    FROM exchanges e
+    WHERE d.id = ${dayId}::uuid AND e.id = d.exchange_id AND e.organizer_id = ${organizerId}
+    RETURNING d.id`;
+  return rows.length > 0;
+}
+
+/** Gyms this group has used before, for suggestions when picking a day's gym. */
+export async function fetchGroupGyms(exchangeId: string): Promise<string[]> {
+  const rows = await sql()`
+    SELECT gym FROM santa_days WHERE exchange_id = ${exchangeId}::uuid AND gym <> ''
+    UNION SELECT gym FROM exchanges WHERE id = ${exchangeId}::uuid AND gym <> ''`;
+  return rows.map((row) => row.gym as string);
 }
 
 /* ---------- Gift ideas ---------- */
@@ -442,12 +488,16 @@ export async function fetchDrawEmailContext(dayId: string): Promise<
       inviteCode: string;
       budget: string;
       date: string;
+      gym: string;
+      startTime: string;
+      endTime: string;
       people: { name: string; email: string }[];
     }
   | undefined
 > {
   const rows = await sql()`
     SELECT e.name AS exchange_name, e.invite_code, e.budget, to_char(d.day, 'YYYY-MM-DD') AS date,
+           d.gym, d.start_time, d.end_time,
            u.email, COALESCE(NULLIF(pr.name, ''), u.name, '') AS person_name
     FROM santa_days d
     JOIN exchanges e ON e.id = d.exchange_id
@@ -461,6 +511,9 @@ export async function fetchDrawEmailContext(dayId: string): Promise<
     inviteCode: rows[0].invite_code as string,
     budget: (rows[0].budget as string) ?? "",
     date: rows[0].date as string,
+    gym: rows[0].gym as string,
+    startTime: rows[0].start_time as string,
+    endTime: rows[0].end_time as string,
     people: rows.map((row) => ({ name: row.person_name as string, email: row.email as string })).filter((p) => p.email),
   };
 }
