@@ -1,5 +1,7 @@
 # Climbing Secret Santa
 
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-buy%20me%20a%20coffee-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/datadrivend)
+
 A Secret Santa for a group of climbing friends.
 
 1. Someone starts a Secret Santa and taps the days on a calendar when the crew climbs together. Each of those days is its own Secret Santa.

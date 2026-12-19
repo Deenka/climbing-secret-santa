@@ -7,6 +7,7 @@ import {
 } from "@/app/feedback-actions";
 import type { GoatMe } from "@/components/goat/Goat";
 import { GoatAiPanel } from "@/components/goat/GoatAiPanel";
+import { COFFEE_URL } from "@/lib/support";
 
 /**
  * What opens when you click the goat: send a bug report, an idea or a
@@ -179,6 +180,14 @@ export function GoatMenu({
               <p className="text-center text-[11px] text-muted">
                 Data Driven replies to this email.
               </p>
+              <a
+                href={COFFEE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block text-center text-xs font-semibold text-gift-ink hover:underline"
+              >
+                ☕ Like the app? Buy Data Driven a coffee
+              </a>
             </form>
           )}
         </>

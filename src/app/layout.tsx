@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Garland } from "@/components/Garland";
 import { GoatSlot } from "@/components/goat/GoatSlot";
 import { GoatToggle } from "@/components/goat/GoatToggle";
+import { COFFEE_URL } from "@/lib/support";
 import { UserMenu } from "@/components/UserMenu";
 import "./globals.css";
 
@@ -46,7 +47,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Bottom padding leaves room for the goat walking along the bottom edge. */}
         <footer className="mx-auto w-full max-w-5xl px-4 pt-6 pb-24 text-center text-xs text-muted">
           ❄️ Names are drawn at random for each day. Nobody, not even the organizer, can see who drew whom.
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <a
+              href={COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-gift-ink hover:underline"
+            >
+              ☕ Buy the developer a coffee
+            </a>
             <GoatToggle />
           </div>
         </footer>
