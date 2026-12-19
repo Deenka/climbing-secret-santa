@@ -4,7 +4,8 @@ import { emailReminders } from "@/lib/notify";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
 
 /**
- * Sends the "tomorrow" reminders. Called once a day by the Cloudflare cron
+ * Sends the "tomorrow" reminders (and "today" for sessions added too late
+ * for yesterday's run). Called once a day by the Cloudflare cron
  * trigger (see custom-worker.ts) with the CRON_SECRET; each session is only
  * reminded once.
  */
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
 
     for (const person of s.people) {
       const first = person.name.split(" ")[0] || "there";
-      const lines = [`Hi ${first},`, "", `Tomorrow is Secret Santa climbing with ${s.exchangeName}: ${when}.`];
+      const lines = [`Hi ${first},`, "", `${s.today ? "Today" : "Tomorrow"} is Secret Santa climbing with ${s.exchangeName}: ${when}.`];
       if (maps) lines.push(`Map: ${maps}`);
       lines.push("");
       if (s.drawn && person.recipientName) {
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
         lines.push(`Your Secret Santa asked you ${person.openQuestions === 1 ? "a question" : `${person.openQuestions} questions`}. Answer in the app so they get it right!`);
       }
       lines.push("", link, "", "Baaa,", "Gruff, the Christmas goat 🐐");
-      emails.push({ to: person.email, subject: `🎄 Tomorrow: Secret Santa with ${s.exchangeName}`, text: lines.join("\n") });
+      emails.push({ to: person.email, subject: `🎄 ${s.today ? "Today" : "Tomorrow"}: Secret Santa with ${s.exchangeName}`, text: lines.join("\n") });
     }
 
     // The organizer hears about a session that still needs a draw.
@@ -50,10 +51,10 @@ export async function GET(request: Request) {
       const ready = s.people.length >= MIN_PARTICIPANTS;
       emails.push({
         to: s.organizerEmail,
-        subject: `🎲 Tomorrow's Secret Santa isn't drawn yet: ${s.exchangeName}`,
+        subject: `🎲 ${s.today ? "Today's" : "Tomorrow's"} Secret Santa isn't drawn yet: ${s.exchangeName}`,
         text: [
           `${s.exchangeName}, ${when}: ${s.people.length} people are in.`,
-          ready ? "Draw names today so everyone has time to get a present:" : `It needs ${MIN_PARTICIPANTS - s.people.length} more to draw names:`,
+          ready ? "Draw names now so everyone has time to get a present:" : `It needs ${MIN_PARTICIPANTS - s.people.length} more to draw names:`,
           "",
           link,
         ].join("\n"),

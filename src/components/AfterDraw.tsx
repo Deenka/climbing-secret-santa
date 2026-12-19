@@ -15,6 +15,8 @@ import {
 } from "@/app/after-draw-actions";
 import { inputClass, primaryButton, secondaryButton } from "@/components/ui";
 import type { GiftStatus, Photo, Question, RevealPair } from "@/lib/after-draw";
+import { googleCalendarUrl } from "@/lib/ics";
+import { instagramEmbedUrl, instagramPostUrl } from "@/lib/instagram-post";
 import { wishlistItems } from "@/lib/wishlist";
 
 /*
@@ -68,7 +70,7 @@ export function WishlistClaims({ dayId, wishlist, claims }: { dayId: string; wis
                   className="shrink-0 text-sm font-semibold text-pine-ink hover:underline"
                   title="Undo"
                 >
-                  ✓ You&apos;re getting this
+                  ✓ You&apos;re getting this <span className="font-normal text-muted">· undo</span>
                 </button>
               )}
               {claim && !claim.mine && <span className="shrink-0 text-xs text-muted">Another Santa has it</span>}
@@ -164,7 +166,7 @@ export function AskSanta({ dayId, name, questions }: { dayId: string; name: stri
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={300}
-          placeholder="Or write your own question"
+          placeholder="Your own question"
           aria-label="Your question"
           className={`${inputClass} mt-0`}
         />
@@ -237,7 +239,8 @@ function AnswerRow({ question }: { question: Question }) {
 
 export function GuessSanta({ dayId, options, guess }: { dayId: string; options: { userId: string; name: string }[]; guess: string | null }) {
   const { pending, error, run } = useRun();
-  if (options.length === 0) return null;
+  // With only one possible Santa there's nothing to guess.
+  if (options.length < 2) return null;
   return (
     <div className="mt-4 rounded-xl border border-line-strong bg-fill/40 p-3">
       <p className="text-sm font-semibold">🕵️ Who do you think your Santa is?</p>
@@ -267,6 +270,7 @@ export function RevealResults({ dayId, pairs, meId }: { dayId: string; pairs: Re
   const thanked = pairs.find((p) => p.giverId === meId);
   const guessed = pairs.filter((p) => p.guessedName);
   const right = guessed.filter((p) => p.guessedRight).length;
+  const who = (id: string, name: string) => (id === meId ? "You" : name);
   return (
     <div className="mt-4 rounded-2xl border border-gift/50 p-4">
       <p className="font-festive text-2xl font-bold text-gift-ink">🎉 The Santas are revealed!</p>
@@ -292,7 +296,8 @@ export function RevealResults({ dayId, pairs, meId }: { dayId: string; pairs: Re
       <ul className="mt-1 space-y-1 text-sm">
         {pairs.map((p) => (
           <li key={p.giverId}>
-            🎅 {p.giverName} → 🎁 {p.receiverName}
+            🎅 <span className={p.giverId === meId ? "font-semibold" : ""}>{who(p.giverId, p.giverName)}</span> → 🎁{" "}
+            <span className={p.receiverId === meId ? "font-semibold" : ""}>{who(p.receiverId, p.receiverName)}</span>
             {p.guessedName && <span className="text-muted">{p.guessedRight ? " · guessed it ✅" : ` · guessed ${p.guessedName}`}</span>}
           </li>
         ))}
@@ -384,8 +389,14 @@ export function OrganizerAfterDraw({
 
 /* ---------- Photo wall ---------- */
 
-/** Shrinks a photo to at most 1280px on its long side, as a JPEG data URL. */
-async function shrink(file: File): Promise<string> {
+/** Base64 that fits the upload limit; bigger photos are linked from Instagram instead. */
+const MAX_PHOTO = 1_800_000;
+
+/**
+ * Shrinks a photo to at most 1280px on its long side, as a JPEG data URL,
+ * lowering the quality until it fits. Null if it still doesn't.
+ */
+async function shrink(file: File): Promise<string | null> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
@@ -393,19 +404,31 @@ async function shrink(file: File): Promise<string> {
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  return canvas.toDataURL("image/jpeg", 0.8);
+  for (const quality of [0.8, 0.65, 0.5]) {
+    const url = canvas.toDataURL("image/jpeg", quality);
+    if (url.length <= MAX_PHOTO) return url;
+  }
+  return null;
 }
 
 export function PhotoWall({ dayId, photos, meId, isOrganizer }: { dayId: string; photos: Photo[]; meId: string; isOrganizer: boolean }) {
+  const [mode, setMode] = useState<"upload" | "instagram">("upload");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [link, setLink] = useState("");
   const [preparing, setPreparing] = useState(false);
+  const [tooBig, setTooBig] = useState(false);
   const [open, setOpen] = useState<Photo | null>(null);
   const remove = useRun();
   const [state, action, pending] = useActionState(async (prev: SmallResult, formData: FormData) => {
     const result = await uploadPhotoAction(dayId, prev, formData);
-    if (result && "ok" in result) setPhoto(null);
+    if (result && "ok" in result) {
+      setPhoto(null);
+      setLink("");
+    }
     return result;
   }, null);
+  const tab = (id: "upload" | "instagram") =>
+    `rounded-full px-3 py-1 text-xs font-semibold ${mode === id ? "bg-brand text-white" : "bg-fill text-dim hover:text-ink"}`;
 
   return (
     <div className="mt-5">
@@ -417,74 +440,146 @@ export function PhotoWall({ dayId, photos, meId, isOrganizer }: { dayId: string;
         <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {photos.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => setOpen(p)} className="block w-full overflow-hidden rounded-lg">
-                {/* eslint-disable-next-line @next/next/no-img-element -- private photos served by our own route */}
-                <img src={`/api/photos/${p.id}`} alt={p.caption || `Photo by ${p.name}`} loading="lazy" className="aspect-square w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setOpen(p)}
+                className="block w-full overflow-hidden rounded-lg"
+                aria-label={p.caption || (p.instagram ? `Instagram post from ${p.name}` : `Photo by ${p.name}`)}
+              >
+                {p.instagram ? (
+                  <span className="flex aspect-square w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-[#833ab4] via-[#fd1d1d] to-[#fcb045] p-2 text-center text-white">
+                    <span className="text-2xl" aria-hidden>
+                      📷
+                    </span>
+                    <span className="line-clamp-2 text-xs font-semibold">{p.caption || "Instagram post"}</span>
+                  </span>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element -- private photos served by our own route */
+                  <img src={`/api/photos/${p.id}`} alt={p.caption || `Photo by ${p.name}`} loading="lazy" className="aspect-square w-full object-cover" />
+                )}
               </button>
             </li>
           ))}
         </ul>
       )}
-      <form action={action} className="mt-3 flex flex-wrap items-center gap-2">
-        <input type="hidden" name="photo" value={photo ?? ""} />
-        <label className={`${secondaryButton} cursor-pointer`}>
-          {preparing ? "Preparing…" : photo ? "📷 Change photo" : "📷 Add a photo"}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              setPreparing(true);
-              try {
-                setPhoto(await shrink(file));
-              } catch {
-                setPhoto(null);
-              } finally {
-                setPreparing(false);
-              }
-            }}
-          />
-        </label>
-        {photo && (
+
+      <div className="mt-3 flex gap-2" role="tablist" aria-label="Add to the wall">
+        <button type="button" role="tab" aria-selected={mode === "upload"} onClick={() => setMode("upload")} className={tab("upload")}>
+          📷 Upload a photo
+        </button>
+        <button type="button" role="tab" aria-selected={mode === "instagram"} onClick={() => setMode("instagram")} className={tab("instagram")}>
+          🔗 Instagram post link
+        </button>
+      </div>
+
+      <form action={action} className="mt-2 flex flex-wrap items-center gap-2">
+        {mode === "upload" ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
-            <img src={photo} alt="Preview" className="h-12 w-12 rounded object-cover" />
+            <input type="hidden" name="photo" value={photo ?? ""} />
+            <label className={`${secondaryButton} cursor-pointer`}>
+              {preparing ? "Preparing…" : photo ? "Change photo" : "Choose a photo"}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  setPreparing(true);
+                  setTooBig(false);
+                  try {
+                    const shrunk = await shrink(file);
+                    setPhoto(shrunk);
+                    setTooBig(shrunk === null);
+                  } catch {
+                    setPhoto(null);
+                  } finally {
+                    setPreparing(false);
+                  }
+                }}
+              />
+            </label>
+            {photo && (
+              /* eslint-disable-next-line @next/next/no-img-element -- a local preview */
+              <img src={photo} alt="Preview" className="h-12 w-12 rounded object-cover" />
+            )}
+          </>
+        ) : (
+          <input
+            name="instagram"
+            value={link}
+            onChange={(event) => setLink(event.target.value)}
+            inputMode="url"
+            placeholder="https://www.instagram.com/p/…"
+            aria-label="Instagram post link"
+            className={`${inputClass} mt-0 min-w-0 flex-1 basis-full`}
+          />
+        )}
+        {((mode === "upload" && photo) || (mode === "instagram" && link.trim())) && (
+          <>
             <input name="caption" maxLength={140} placeholder="Caption (optional)" className={`${inputClass} mt-0 min-w-0 flex-1`} />
             <button type="submit" disabled={pending} className={primaryButton}>
-              {pending ? "Uploading…" : "Post"}
+              {pending ? "Posting…" : "Post"}
             </button>
           </>
         )}
       </form>
+      {mode === "upload" && tooBig && (
+        <p className="mt-2 text-sm">
+          That photo is too big to upload. Post it on Instagram and{" "}
+          <button type="button" onClick={() => setMode("instagram")} className="font-semibold text-gift-ink underline">
+            paste the post link
+          </button>{" "}
+          instead.
+        </p>
+      )}
+      {mode === "instagram" && (
+        <p className="mt-1 text-xs text-muted">Public posts show right here; private ones open on Instagram.</p>
+      )}
       {state && "error" in state && <p className={errorText}>{state.error}</p>}
 
       {open && (
         <div
           role="dialog"
-          aria-label="Photo"
+          aria-label={open.instagram ? "Instagram post" : "Photo"}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={() => setOpen(null)}
         >
-          <div className="max-h-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- private photo */}
-            <img src={`/api/photos/${open.id}`} alt={open.caption || `Photo by ${open.name}`} className="max-h-[75vh] rounded-lg" />
-            <div className="mt-2 flex items-center justify-between gap-3 text-sm text-white">
+          <div className="max-h-full w-full max-w-3xl overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            {open.instagram ? (
+              <iframe
+                src={instagramEmbedUrl(open.instagram)}
+                title={open.caption || "Instagram post"}
+                className="mx-auto h-[70vh] w-full max-w-md rounded-lg bg-white"
+                loading="lazy"
+                sandbox="allow-scripts allow-same-origin allow-popups"
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element -- private photo */
+              <img src={`/api/photos/${open.id}`} alt={open.caption || `Photo by ${open.name}`} className="mx-auto max-h-[75vh] rounded-lg" />
+            )}
+            <div className="mx-auto mt-2 flex max-w-md flex-wrap items-center justify-between gap-3 text-sm text-white">
               <span>
                 {open.caption && <span className="font-semibold">{open.caption} · </span>}
                 by {open.name}
               </span>
               <span className="flex gap-3">
+                {open.instagram && (
+                  <a href={instagramPostUrl(open.instagram)} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                    Open on Instagram
+                  </a>
+                )}
                 {(open.userId === meId || isOrganizer) && (
                   <button
                     type="button"
                     disabled={remove.pending}
-                    onClick={() => remove.run(async () => {
-                      const result = await deletePhotoAction(open.id);
-                      if (result && "ok" in result) setOpen(null);
-                      return result;
-                    })}
+                    onClick={() =>
+                      remove.run(async () => {
+                        const result = await deletePhotoAction(open.id);
+                        if (result && "ok" in result) setOpen(null);
+                        return result;
+                      })
+                    }
                     className="text-red-300 hover:underline"
                   >
                     Remove
@@ -495,7 +590,7 @@ export function PhotoWall({ dayId, photos, meId, isOrganizer }: { dayId: string;
                 </button>
               </span>
             </div>
-            {remove.error && <p className="text-sm text-red-300">{remove.error}</p>}
+            {remove.error && <p className="text-center text-sm text-red-300">{remove.error}</p>}
           </div>
         </div>
       )}
@@ -505,10 +600,9 @@ export function PhotoWall({ dayId, photos, meId, isOrganizer }: { dayId: string;
 
 /* ---------- Add to calendar ---------- */
 
-const stamp = (date: string, time: string) => `${date.replaceAll("-", "")}T${time.replace(":", "")}00`;
-
-/** "Add to Google Calendar" and an .ics file for Apple and Outlook calendars. */
+/** "Add to Google Calendar", and an .ics file for iPhone, Mac and Outlook. */
 export function AddToCalendar({
+  dayId,
   date,
   startTime,
   endTime,
@@ -516,6 +610,7 @@ export function AddToCalendar({
   place,
   details,
 }: {
+  dayId: string;
   date: string;
   startTime: string;
   endTime: string;
@@ -524,54 +619,15 @@ export function AddToCalendar({
   details: string;
 }) {
   if (!startTime || !endTime) return null;
-  const start = stamp(date, startTime);
-  const end = stamp(date, endTime);
-  const google = `https://calendar.google.com/calendar/render?${new URLSearchParams({
-    action: "TEMPLATE",
-    text: title,
-    dates: `${start}/${end}`,
-    location: place,
-    details,
-  })}`;
-  const escape = (value: string) => value.replace(/[\\,;]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Climbing Secret Santa//EN",
-    "BEGIN:VEVENT",
-    `UID:${start}-${Math.abs(hash(title + place))}@climbing-secret-santa`,
-    `DTSTAMP:${start}Z`,
-    `DTSTART:${start}`,
-    `DTEND:${end}`,
-    `SUMMARY:${escape(title)}`,
-    `LOCATION:${escape(place)}`,
-    `DESCRIPTION:${escape(details)}`,
-    "BEGIN:VALARM",
-    "TRIGGER:-P1D",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${escape(`Tomorrow: ${title}. Don't forget the present!`)}`,
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
+  const button = "inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 font-semibold hover:bg-fill";
   return (
     <div className="mt-3 flex flex-wrap gap-2 text-sm">
-      <a href={google} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 font-semibold hover:bg-fill">
+      <a href={googleCalendarUrl({ date, startTime, endTime, title, place, details })} target="_blank" rel="noopener noreferrer" className={button}>
         📅 Google Calendar
       </a>
-      <a
-        href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`}
-        download="secret-santa.ics"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 font-semibold hover:bg-fill"
-      >
-        📅 Apple / Outlook
+      <a href={`/api/calendar/${dayId}`} className={button}>
+        📅 iPhone / Outlook
       </a>
     </div>
   );
-}
-
-function hash(value: string): number {
-  let h = 0;
-  for (let i = 0; i < value.length; i++) h = (h * 31 + value.charCodeAt(i)) | 0;
-  return h;
 }

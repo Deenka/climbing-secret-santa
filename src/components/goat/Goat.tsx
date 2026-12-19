@@ -533,9 +533,9 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
       </button>
       <div ref={goatRef} className="goat" style={{ opacity: stare?.big ? 0 : 1, transition: "opacity 300ms" }}>
         {bubble && <div className="goat-bubble">{bubble}</div>}
-        {chalk > 0 && <div key={chalk} className="goat-chalk" aria-hidden />}
+        {chalk > 0 && <div key={`chalk-${chalk}`} className="goat-chalk" aria-hidden />}
         {effect && (
-          <div key={effect.id} className={`goat-fx goat-fx-${effect.kind}`} aria-hidden>
+          <div key={`fx-${effect.id}`} className={`goat-fx goat-fx-${effect.kind}`} aria-hidden>
             {effect.kind !== "flash" &&
               Array.from({ length: effect.kind === "snow" ? 8 : 3 }, (_, i) => (
                 <span key={i} style={{ "--i": i } as CSSProperties}>

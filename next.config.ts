@@ -5,6 +5,11 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
+  // Session photos are shrunk in the browser to about 1280px, which can
+  // still pass 1 MB as base64.
+  experimental: {
+    serverActions: { bodySizeLimit: "2mb" },
+  },
   // Cache Components and partial prefetching stay off: the Cloudflare adapter
   // (OpenNext) can't serve them yet, and every page here is rendered per
   // request anyway. See https://github.com/opennextjs/opennextjs-cloudflare/pull/1318

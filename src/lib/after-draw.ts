@@ -211,6 +211,8 @@ export async function saveThanks(dayId: string, receiverId: string, thanks: stri
 export interface Photo {
   id: string;
   caption: string;
+  /** An Instagram post's short code, when this is a linked post instead of an upload. */
+  instagram: string;
   name: string;
   userId: string;
 }
@@ -227,11 +229,19 @@ export async function canSeePhotos(dayId: string, userId: string): Promise<boole
   return rows.length > 0;
 }
 
-export async function addPhoto(dayId: string, userId: string, caption: string, data: string): Promise<"ok" | "full" | "denied"> {
+/** Adds an uploaded photo (base64 JPEG), or an Instagram post by its short code. */
+export async function addPhoto(
+  dayId: string,
+  userId: string,
+  caption: string,
+  photo: { data: string } | { instagram: string },
+): Promise<"ok" | "full" | "denied"> {
   if (!(await canSeePhotos(dayId, userId))) return "denied";
+  const data = "data" in photo ? photo.data : "";
+  const link = "instagram" in photo ? photo.instagram : "";
   const rows = await sql()`
-    INSERT INTO session_photos (day_id, user_id, caption, data)
-    SELECT ${dayId}::uuid, ${userId}, ${caption}, ${data}
+    INSERT INTO session_photos (day_id, user_id, caption, data, link)
+    SELECT ${dayId}::uuid, ${userId}, ${caption}, ${data}, ${link}
     WHERE (SELECT count(*) FROM session_photos WHERE day_id = ${dayId}::uuid) < ${MAX_PHOTOS}
     RETURNING id`;
   return rows.length ? "ok" : "full";
@@ -239,12 +249,13 @@ export async function addPhoto(dayId: string, userId: string, caption: string, d
 
 export async function fetchPhotos(dayId: string): Promise<Photo[]> {
   const rows = await sql()`
-    SELECT s.id, s.caption, s.user_id, COALESCE(pr.name, '') AS name
+    SELECT s.id, s.caption, s.link, s.user_id, COALESCE(pr.name, '') AS name
     FROM session_photos s LEFT JOIN profiles pr ON pr.user_id = s.user_id
     WHERE s.day_id = ${dayId}::uuid ORDER BY s.created_at`;
   return rows.map((row) => ({
     id: row.id as string,
     caption: row.caption as string,
+    instagram: (row.link as string) ?? "",
     name: row.name as string,
     userId: row.user_id as string,
   }));
@@ -253,7 +264,7 @@ export async function fetchPhotos(dayId: string): Promise<Photo[]> {
 /** A photo's JPEG, if this person may see it. */
 export async function fetchPhotoData(photoId: string, userId: string): Promise<string | undefined> {
   const rows = await sql()`SELECT day_id, data FROM session_photos WHERE id = ${photoId}::uuid`;
-  if (!rows[0] || !(await canSeePhotos(rows[0].day_id as string, userId))) return undefined;
+  if (!rows[0] || !rows[0].data || !(await canSeePhotos(rows[0].day_id as string, userId))) return undefined;
   return rows[0].data as string;
 }
 
@@ -271,6 +282,8 @@ export async function deletePhoto(photoId: string, userId: string): Promise<bool
 
 export interface ReminderSession {
   dayId: string;
+  /** True when the session is today (it was added after yesterday's run). */
+  today: boolean;
   exchangeName: string;
   inviteCode: string;
   date: string;
@@ -284,16 +297,18 @@ export interface ReminderSession {
 }
 
 /**
- * Sessions happening tomorrow that haven't had their reminder yet, and
- * marks them reminded, so a second run sends nothing.
+ * Sessions happening tomorrow, or today if they missed yesterday's run (for
+ * example, added late), that haven't had their reminder yet. Marks them
+ * reminded, so a second run sends nothing.
  */
 export async function takeTomorrowsSessions(): Promise<ReminderSession[]> {
   const days = await sql()`
     UPDATE santa_days d SET reminded_at = now()
     FROM exchanges e
-    WHERE e.id = d.exchange_id AND d.day = current_date + 1 AND d.reminded_at IS NULL
+    WHERE e.id = d.exchange_id AND d.day IN (current_date, current_date + 1) AND d.reminded_at IS NULL
     RETURNING d.id, e.name, e.invite_code, e.organizer_id, to_char(d.day, 'YYYY-MM-DD') AS date,
-              d.gym, d.address, d.start_time, d.end_time, d.drawn_at IS NOT NULL AS drawn`;
+              d.gym, d.address, d.start_time, d.end_time, d.drawn_at IS NOT NULL AS drawn,
+              d.day = current_date AS today`;
   const sessions: ReminderSession[] = [];
   for (const day of days) {
     const people = await sql()`
@@ -311,6 +326,7 @@ export async function takeTomorrowsSessions(): Promise<ReminderSession[]> {
     const organizer = await sql()`SELECT email FROM neon_auth."user" WHERE id::text = ${day.organizer_id as string}`;
     sessions.push({
       dayId: day.id as string,
+      today: day.today as boolean,
       exchangeName: day.name as string,
       inviteCode: day.invite_code as string,
       date: day.date as string,
@@ -333,4 +349,25 @@ export async function takeTomorrowsSessions(): Promise<ReminderSession[]> {
     });
   }
   return sessions;
+}
+
+/* ---------- Calendar ---------- */
+
+/** A session's details for its calendar file, if this person is in it or organizes it. */
+export async function fetchCalendarSession(dayId: string, userId: string) {
+  if (!(await canSeePhotos(dayId, userId))) return undefined;
+  const rows = await sql()`
+    SELECT to_char(d.day, 'YYYY-MM-DD') AS date, d.start_time, d.end_time, d.gym, d.address, e.name, e.budget
+    FROM santa_days d JOIN exchanges e ON e.id = d.exchange_id WHERE d.id = ${dayId}::uuid`;
+  const row = rows[0];
+  if (!row || !row.start_time || !row.end_time) return undefined;
+  return {
+    date: row.date as string,
+    startTime: row.start_time as string,
+    endTime: row.end_time as string,
+    gym: (row.gym as string) ?? "",
+    address: (row.address as string) ?? "",
+    groupName: row.name as string,
+    budget: (row.budget as string) ?? "",
+  };
 }

@@ -391,6 +391,7 @@ function DayPanel({
 
       {joined && (
         <AddToCalendar
+          dayId={day.id}
           date={day.date}
           startTime={day.startTime}
           endTime={day.endTime}
@@ -417,7 +418,10 @@ function DayPanel({
       {day.drawn && joined && !day.revealed && (
         <GuessSanta
           dayId={day.id}
-          options={day.participants.filter((p) => p.userId !== meId).map((p) => ({ userId: p.userId, name: p.name }))}
+          // The draw is one big circle, so the person you give to is never your Santa.
+          options={day.participants
+            .filter((p) => p.userId !== meId && p.userId !== day.recipient?.userId)
+            .map((p) => ({ userId: p.userId, name: p.name }))}
           guess={day.myGuess ?? null}
         />
       )}

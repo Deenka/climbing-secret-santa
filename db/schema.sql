@@ -185,3 +185,7 @@ CREATE TABLE IF NOT EXISTS session_photos (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS session_photos_day ON session_photos (day_id, created_at);
+
+-- A photo can instead be an Instagram post (for big photos, or ones
+-- already posted): its link, shown embedded on the wall.
+ALTER TABLE session_photos ADD COLUMN IF NOT EXISTS link text NOT NULL DEFAULT '';

@@ -16,6 +16,7 @@ import {
   unclaimWish,
   type GiftStatus,
 } from "@/lib/after-draw";
+import { instagramPostCode } from "@/lib/instagram-post";
 
 /** What the small after-draw forms get back: an error to show, or nothing. */
 export type SmallResult = { error: string } | { ok: true } | null;
@@ -113,9 +114,9 @@ export async function thanksAction(dayId: string, _prev: SmallResult, formData: 
 }
 
 // A resized JPEG as a data URL. The browser shrinks photos to about 1280px
-// first, so 1.2 MB of base64 is plenty.
+// first; anything still bigger goes on Instagram and is linked instead.
 const JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
-const MAX_PHOTO = 1_200_000;
+const MAX_PHOTO = 1_800_000;
 
 /** Adds a photo to a session's wall. */
 export async function uploadPhotoAction(dayId: string, _prev: SmallResult, formData: FormData): Promise<SmallResult> {
@@ -123,9 +124,19 @@ export async function uploadPhotoAction(dayId: string, _prev: SmallResult, formD
   if (!user) return { error: "Sign in first." };
   if (!isUuid(dayId)) return { error: "That session doesn't exist." };
   const data = String(formData.get("photo") ?? "");
-  if (!data) return { error: "Pick a photo first." };
-  if (data.length > MAX_PHOTO || !JPEG.test(data)) return { error: "That photo didn't work. Try another one." };
-  const result = await addPhoto(dayId, user.id, text(formData, "caption", 140), data.slice(data.indexOf(",") + 1));
+  const link = text(formData, "instagram", 300);
+  let photo: { data: string } | { instagram: string };
+  if (link) {
+    const code = instagramPostCode(link);
+    if (!code) return { error: "Paste a link to an Instagram post, like instagram.com/p/…" };
+    photo = { instagram: code };
+  } else {
+    if (!data) return { error: "Pick a photo or paste an Instagram post link." };
+    if (data.length > MAX_PHOTO) return { error: "That photo is too big. Post it on Instagram and paste the link instead." };
+    if (!JPEG.test(data)) return { error: "That photo didn't work. Try another one." };
+    photo = { data: data.slice(data.indexOf(",") + 1) };
+  }
+  const result = await addPhoto(dayId, user.id, text(formData, "caption", 140), photo);
   if (result === "denied") return { error: "Only people in this session can add photos." };
   if (result === "full") return { error: "This wall is full (40 photos)." };
   refresh();
