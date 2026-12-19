@@ -35,16 +35,16 @@
 
 :root {
   color-scheme: dark;
-  --page: #081634;
-  --surface: rgb(16 34 78 / 0.72);
-  --field: rgb(7 18 46 / 0.7);
+  --page: #050506;
+  --surface: rgb(24 24 30 / 0.78);
+  --field: rgb(10 10 14 / 0.8);
   --ink: #f6f2e9;
-  --dim: #c8d3ec;
-  --muted: #8fa1c8;
-  --faint: #4f6290;
-  --line: rgb(140 170 230 / 0.18);
-  --line-strong: rgb(160 190 245 / 0.3);
-  --fill: rgb(60 90 160 / 0.35);
+  --dim: #cfcbd6;
+  --muted: #9a97a6;
+  --faint: #5c5a68;
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.2);
+  --fill: rgb(255 255 255 / 0.08);
   --brand: #d42f3a;
   --brand-dark: #b8212c;
   --brand-soft: rgb(212 47 58 / 0.18);
@@ -69,12 +69,12 @@ html {
   background: var(--page);
 }
 
-/* The night sky: deep blue fading lighter towards the horizon, with stars. */
+/* A dark winter night with stars, and a faint warm glow from the garland. */
 body {
   color: var(--ink);
   background:
-    radial-gradient(ellipse 120% 60% at 50% 115%, rgb(70 110 200 / 0.35), transparent 60%),
-    linear-gradient(180deg, #050d24 0%, #0a1c45 45%, #12306b 100%);
+    radial-gradient(ellipse 120% 40% at 50% 0%, rgb(255 80 60 / 0.07), transparent 70%),
+    linear-gradient(180deg, #000 0%, #070709 60%, #0d0d12 100%);
   background-attachment: fixed;
 }
 body::before {
@@ -149,7 +149,7 @@ body::before {
   width: 6px;
   height: 5px;
   border-radius: 1px;
-  background: #1b2440;
+  background: #26262e;
 }
 .garland-cell:nth-child(6n + 1) .bulb { --c: var(--bulb-red); }
 .garland-cell:nth-child(6n + 2) .bulb { --c: var(--bulb-gold); animation-delay: 0.4s; }
@@ -457,7 +457,7 @@ body::before {
   padding: 14px;
   border-radius: 16px;
   border: 1px solid var(--line-strong);
-  background: rgb(10 24 60 / 0.96);
+  background: rgb(20 20 26 / 0.97);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   animation: goat-menu-in 180ms ease-out;
 }
@@ -676,7 +676,7 @@ body::before {
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
 }
 .leaflet-container {
-  background: #0b1430;
+  background: #111116;
   font: inherit;
 }
 
