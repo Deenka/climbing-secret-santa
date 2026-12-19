@@ -26,7 +26,10 @@ export async function sendFeedbackAction(_prev: FeedbackResult, formData: FormDa
   if (message.length < 3) return { error: "Write a few words first." };
   if (message.length > MAX_LENGTH) return { error: `Please keep it under ${MAX_LENGTH} characters.` };
 
-  const contact = String(formData.get("contact") ?? "").trim().slice(0, 200);
+  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
+  const contact = String(formData.get("email") ?? "").trim().slice(0, 200);
+  if (!name) return { error: "Add your name, so Data Driven knows who wrote." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return { error: "Add an email Data Driven can reply to." };
   const page = safeNext(String(formData.get("page") ?? "/")).slice(0, 300);
   const user = await getUser();
 
@@ -35,7 +38,7 @@ export async function sendFeedbackAction(_prev: FeedbackResult, formData: FormDa
   const recent = await recentFeedbackCount(user?.id ?? null, 60);
   if (recent >= (user ? 10 : 30)) return { error: "The goat's inbox is full for now. Try again in an hour." };
 
-  const entry = { kind, message, contact, page, userName: user?.name ?? "", userEmail: user?.email ?? "" };
+  const entry = { kind, message, contact, page, userName: name, userEmail: user?.email ?? "" };
   await insertFeedback({ ...entry, userId: user?.id ?? null });
   // A copy by email, if that's set up. The inbox has it either way.
   await emailFeedback(entry);

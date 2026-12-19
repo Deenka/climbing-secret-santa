@@ -87,6 +87,10 @@ export interface Exchange {
   city: string;
   /** The gym the crew usually climbs at. New days start with it. */
   gym: string;
+  /** That gym's address and map pin, when known. */
+  gymAddress: string;
+  gymLat: number | null;
+  gymLng: number | null;
   organizerId: string;
 }
 
@@ -105,18 +109,22 @@ function toExchange(row: Row): Exchange {
     budget: row.budget as string,
     city: (row.city as string | null) ?? "",
     gym: (row.gym as string | null) ?? "",
+    gymAddress: (row.gym_address as string | null) ?? "",
+    gymLat: row.gym_lat == null ? null : Number(row.gym_lat),
+    gymLng: row.gym_lng == null ? null : Number(row.gym_lng),
     organizerId: row.organizer_id as string,
   };
 }
 
 export async function insertExchange(input: Omit<Exchange, "id">): Promise<void> {
   await sql()`
-    INSERT INTO exchanges (invite_code, name, budget, city, gym, organizer_id)
-    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.city}, ${input.gym}, ${input.organizerId})`;
+    INSERT INTO exchanges (invite_code, name, budget, city, gym, gym_address, gym_lat, gym_lng, organizer_id)
+    VALUES (${input.inviteCode}, ${input.name}, ${input.budget}, ${input.city}, ${input.gym},
+            ${input.gymAddress}, ${input.gymLat}, ${input.gymLng}, ${input.organizerId})`;
 }
 
 export async function fetchExchangeByCode(code: string): Promise<Exchange | undefined> {
-  const rows = await sql()`SELECT id, invite_code, name, budget, city, gym, organizer_id FROM exchanges WHERE invite_code = ${code}`;
+  const rows = await sql()`SELECT id, invite_code, name, budget, city, gym, gym_address, gym_lat, gym_lng, organizer_id FROM exchanges WHERE invite_code = ${code}`;
   return rows[0] ? toExchange(rows[0]) : undefined;
 }
 
@@ -213,9 +221,10 @@ export async function insertDay(exchangeId: string, organizerId: string, date: s
     INSERT INTO santa_days (exchange_id, day, gym, address, lat, lng, start_time, end_time)
     SELECT e.id, ${date}::date,
            COALESCE(NULLIF(e.gym, ''), last.gym, ''),
-           COALESCE(CASE WHEN e.gym = '' OR e.gym = same.gym THEN COALESCE(same.address, last.address) END, ''),
-           CASE WHEN e.gym = '' THEN last.lat WHEN e.gym = same.gym THEN same.lat END,
-           CASE WHEN e.gym = '' THEN last.lng WHEN e.gym = same.gym THEN same.lng END,
+           CASE WHEN e.gym = '' THEN COALESCE(last.address, '')
+                ELSE COALESCE(NULLIF(e.gym_address, ''), same.address, '') END,
+           CASE WHEN e.gym = '' THEN last.lat ELSE COALESCE(e.gym_lat, same.lat) END,
+           CASE WHEN e.gym = '' THEN last.lng ELSE COALESCE(e.gym_lng, same.lng) END,
            COALESCE(last.start_time, ''), COALESCE(last.end_time, '')
     FROM exchanges e
     LEFT JOIN LATERAL (
@@ -361,11 +370,12 @@ export async function resetDraw(dayId: string, organizerId: string): Promise<boo
 export async function updateExchangeDetails(
   exchangeId: string,
   organizerId: string,
-  details: Pick<Exchange, "name" | "budget" | "city" | "gym">,
+  details: Pick<Exchange, "name" | "budget" | "city" | "gym" | "gymAddress" | "gymLat" | "gymLng">,
 ): Promise<boolean> {
   const rows = await sql()`
     UPDATE exchanges
-    SET name = ${details.name}, budget = ${details.budget}, city = ${details.city}, gym = ${details.gym}
+    SET name = ${details.name}, budget = ${details.budget}, city = ${details.city}, gym = ${details.gym},
+        gym_address = ${details.gymAddress}, gym_lat = ${details.gymLat}, gym_lng = ${details.gymLng}
     WHERE id = ${exchangeId}::uuid AND organizer_id = ${organizerId} RETURNING id`;
   return rows.length > 0;
 }

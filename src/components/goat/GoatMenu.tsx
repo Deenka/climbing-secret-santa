@@ -5,6 +5,7 @@ import {
   sendFeedbackAction,
   type FeedbackResult,
 } from "@/app/feedback-actions";
+import type { GoatMe } from "@/components/goat/Goat";
 import { GoatAiPanel } from "@/components/goat/GoatAiPanel";
 
 /**
@@ -44,10 +45,10 @@ const field =
   "w-full rounded-lg border border-line bg-field px-3 py-2 text-sm text-ink placeholder:text-faint focus:border-gift focus:outline-none";
 
 export function GoatMenu({
-  signedIn,
+  me,
   onClose,
 }: {
-  signedIn: boolean;
+  me?: GoatMe;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("idea");
@@ -142,14 +143,29 @@ export function GoatMenu({
                 className={field}
                 aria-label="Your message"
               />
-              {!signedIn && (
+              <div className="grid grid-cols-2 gap-2">
                 <input
-                  name="contact"
-                  placeholder="Email or @instagram, if you'd like a reply"
+                  name="name"
+                  required
+                  defaultValue={me?.name}
+                  placeholder="Your name *"
+                  autoComplete="name"
+                  className={field}
+                  maxLength={80}
+                  aria-label="Your name"
+                />
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  defaultValue={me?.email}
+                  placeholder="Your email *"
+                  autoComplete="email"
                   className={field}
                   maxLength={200}
+                  aria-label="Your email"
                 />
-              )}
+              </div>
               {state && "error" in state && (
                 <p className="text-xs text-brand-ink">{state.error}</p>
               )}
@@ -160,11 +176,9 @@ export function GoatMenu({
               >
                 {pending ? "Sending…" : "Send to Data Driven"}
               </button>
-              {signedIn && (
-                <p className="text-center text-[11px] text-muted">
-                  Sent with your name, so Data Driven can reply.
-                </p>
-              )}
+              <p className="text-center text-[11px] text-muted">
+                Data Driven replies to this email.
+              </p>
             </form>
           )}
         </>

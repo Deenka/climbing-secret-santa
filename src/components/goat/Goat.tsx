@@ -6,7 +6,7 @@ import { GoatMenu } from "@/components/goat/GoatMenu";
 import { GoatProp, PROP_SIZE, type PropKind } from "@/components/goat/GoatProps";
 import { GoatSprite, type GoatPose } from "@/components/goat/GoatSprite";
 import { setGoatMuted, setGoatVoice, useGoatHidden, useGoatMuted, useGoatVoice } from "@/components/goat/hidden";
-import { playBleat, speak, stopSpeaking } from "@/components/goat/voice";
+import { playBleat, playClickBleat, speak, stopSpeaking } from "@/components/goat/voice";
 
 /**
  * A Christmas mountain goat that wanders along the bottom edge of the
@@ -41,14 +41,16 @@ class Stopped extends Error {}
 
 const subscribeNothing = () => () => {};
 
-export function Goat({ name, signedIn }: { name?: string; signedIn: boolean }) {
+export type GoatMe = { name: string; email: string };
+
+export function Goat({ name, me }: { name?: string; me?: GoatMe }) {
   const hidden = useGoatHidden();
   const inBrowser = useSyncExternalStore(subscribeNothing, () => true, () => false);
   if (!inBrowser || hidden) return null;
-  return <GoatStage name={name} signedIn={signedIn} />;
+  return <GoatStage name={name} me={me} />;
 }
 
-function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
+function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
   const goatRef = useRef<HTMLDivElement>(null);
   const [pose, setPose] = useState<GoatPose>("stand");
   const [facing, setFacing] = useState<1 | -1>(-1);
@@ -78,6 +80,20 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
   useEffect(() => {
     nameRef.current = name;
   }, [name]);
+
+  // A short bleat for every button pressed in the app. The goat's own
+  // buttons (the goat, mute and voice) make their own sounds.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const button = target?.closest("button, input[type=submit], input[type=button]");
+      if (!button || (button as HTMLButtonElement).disabled) return;
+      if (button.closest(".goat-button, .goat-mute")) return;
+      playClickBleat();
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
 
   useEffect(() => {
     const el = goatRef.current;
@@ -458,7 +474,7 @@ function GoatStage({ name, signedIn }: { name?: string; signedIn: boolean }) {
       )}
       {menu && (
         <div className={`goat-menu-wrap goat-menu-${menu}`}>
-          <GoatMenu signedIn={signedIn} onClose={() => setMenu(null)} />
+          <GoatMenu me={me} onClose={() => setMenu(null)} />
         </div>
       )}
       <button

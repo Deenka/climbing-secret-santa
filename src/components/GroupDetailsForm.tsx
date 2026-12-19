@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { updateExchangeAction } from "@/app/actions";
+import { GymPicker, type Place } from "@/components/GymPicker";
 import { errorBox, inputClass, secondaryButton } from "@/components/ui";
+import type { KnownGym } from "@/lib/db";
 
 /**
  * The organizer's group settings: its name, budget, city and usual gym.
@@ -14,15 +16,18 @@ export function GroupDetailsForm({
   budget,
   city,
   gym,
-  gyms,
+  knownGyms,
 }: {
   code: string;
   name: string;
   budget: string;
   city: string;
-  gym: string;
-  gyms: string[];
+  /** The usual gym, with its address and pin. */
+  gym: Place;
+  knownGyms: KnownGym[];
 }) {
+  const [place, setPlace] = useState<Place>(gym);
+  const [cityValue, setCityValue] = useState(city);
   const [state, action, pending] = useActionState(updateExchangeAction.bind(null, code), null);
   const typed = state && "values" in state ? state.values : undefined;
 
@@ -43,24 +48,23 @@ export function GroupDetailsForm({
         </label>
         <label className="block text-sm font-medium">
           City <span className="font-normal text-muted">(for gift card ideas)</span>
-          <input name="city" maxLength={60} defaultValue={typed?.city ?? city} placeholder="London" className={inputClass} />
-        </label>
-        <label className="block text-sm font-medium sm:col-span-2">
-          Usual gym <span className="font-normal text-muted">(new Santa days start with it)</span>
           <input
-            name="gym"
-            maxLength={80}
-            list="group-gyms"
-            defaultValue={typed?.gym ?? gym}
-            placeholder="The Castle Climbing Centre"
+            name="city"
+            maxLength={60}
+            value={cityValue}
+            onChange={(event) => setCityValue(event.target.value)}
+            placeholder="London"
             className={inputClass}
           />
-          <datalist id="group-gyms">
-            {gyms.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
         </label>
+        <div className="sm:col-span-2">
+          <p className="text-sm font-medium">
+            Usual gym <span className="font-normal text-muted">(new sessions start here)</span>
+          </p>
+          <div className="mt-1">
+            <GymPicker value={place} onChange={setPlace} knownGyms={knownGyms} city={cityValue} />
+          </div>
+        </div>
         <div className="flex items-center gap-3 sm:col-span-2">
           <button type="submit" disabled={pending} className={secondaryButton}>
             {pending ? "Saving…" : "Save"}

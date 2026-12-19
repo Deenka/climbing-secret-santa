@@ -8,7 +8,6 @@ import { card, formatBudget, formatDate, formatTimes, primaryButton, secondaryBu
 import { getUser } from "@/lib/auth/server";
 import { GroupDetailsForm } from "@/components/GroupDetailsForm";
 import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchGroupGyms, fetchMyIdeas, fetchMySessions, fetchRecipient } from "@/lib/db";
-import { gymSuggestions } from "@/lib/gym-names";
 import { buildOwnAiPrompt } from "@/lib/gifts/recommend";
 import { requireProfile } from "@/lib/profile";
 
@@ -110,7 +109,6 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
     isOrganizer ? fetchGroupGyms(exchange.id) : [],
     fetchMySessions(user.id),
   ]);
-  const gyms = isOrganizer ? gymSuggestions(exchange.city, groupGyms.map((g) => g.name)) : [];
   const views: DayView[] = await Promise.all(
     days.map(async (day): Promise<DayView> => {
       if (!day.drawn || !day.participants.some((p) => p.userId === user.id)) return day;
@@ -150,8 +148,8 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
             name={exchange.name}
             budget={exchange.budget}
             city={exchange.city}
-            gym={exchange.gym}
-            gyms={gyms}
+            gym={{ gym: exchange.gym, address: exchange.gymAddress, lat: exchange.gymLat, lng: exchange.gymLng }}
+            knownGyms={groupGyms}
           />
         </section>
       )}

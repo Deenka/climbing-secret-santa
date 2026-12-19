@@ -73,14 +73,14 @@ const DURATION = 0.95;
  * "eh" vowel, starting on a nasal "m", with the trembling wobble a real goat
  * has, sliding down in pitch at the end.
  */
-export function playBleat() {
+export function playBleat(duration = DURATION) {
   if (isGoatMuted()) return;
   try {
     const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
     const { pitch, trill } = BLEAT[getGoatVoice()];
     const now = ctx.currentTime;
-    const end = now + DURATION;
+    const end = now + duration;
 
     // The voice: a sawtooth that rises a little, then falls by a quarter.
     const source = ctx.createOscillator();
@@ -90,7 +90,7 @@ export function playBleat() {
     source.frequency.linearRampToValueAtTime(pitch * 0.85, end);
 
     // A little breath noise.
-    const noiseBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * DURATION), ctx.sampleRate);
+    const noiseBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const noise = ctx.createBufferSource();
@@ -144,7 +144,7 @@ export function playBleat() {
     const volume = ctx.createGain();
     volume.gain.setValueAtTime(0, now);
     volume.gain.linearRampToValueAtTime(BLEAT_VOLUME, now + 0.04);
-    volume.gain.setValueAtTime(BLEAT_VOLUME, end - 0.22);
+    volume.gain.setValueAtTime(BLEAT_VOLUME, end - Math.min(0.22, duration / 3));
     volume.gain.linearRampToValueAtTime(0, end);
     vowel.connect(volume);
     nasalLevel.connect(volume);
@@ -154,10 +154,23 @@ export function playBleat() {
       node.start(now);
       node.stop(end + 0.05);
     }
-    setTimeout(() => ctx.close(), (DURATION + 0.4) * 1000);
+    setTimeout(() => ctx.close(), (duration + 0.4) * 1000);
   } catch {
     // No audio available: the speech bubble is enough.
   }
 }
 
 const BLEAT_VOLUME = 0.9;
+
+let lastClickBleat = 0;
+
+/**
+ * A short "meh" for pressing a button anywhere in the app. Quiet when the
+ * goat is muted, and at most one every 300 ms so quick taps don't pile up.
+ */
+export function playClickBleat() {
+  const now = Date.now();
+  if (now - lastClickBleat < 300) return;
+  lastClickBleat = now;
+  playBleat(0.4);
+}

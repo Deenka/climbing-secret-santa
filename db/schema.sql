@@ -114,3 +114,9 @@ ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT ''
 ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS lat double precision;
 ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS lng double precision;
 CREATE INDEX IF NOT EXISTS santa_days_exchange_day ON santa_days (exchange_id, day);
+
+-- The group's usual gym is picked on the map once, with its address and
+-- pin, and every new session starts there.
+ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_address text NOT NULL DEFAULT '';
+ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_lat double precision;
+ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_lng double precision;

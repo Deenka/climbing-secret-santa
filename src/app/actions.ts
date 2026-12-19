@@ -54,7 +54,27 @@ const DAY_NOT_FOUND = { error: "That day isn't part of this Secret Santa any mor
 const field = (formData: FormData, name: string, max: number) =>
   String(formData.get(name) ?? "").trim().slice(0, max);
 
+/** The gym picked on the map: its name, address and pin (when valid). */
+function placeFrom(formData: FormData) {
+  const lat = Number(field(formData, "lat", 20));
+  const lng = Number(field(formData, "lng", 20));
+  const hasPin =
+    field(formData, "lat", 20) !== "" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  return {
+    gym: field(formData, "gym", 80),
+    address: field(formData, "address", 160),
+    lat: hasPin ? lat : null,
+    lng: hasPin ? lng : null,
+  };
+}
+
 const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
+
+/** The group's usual gym, as the exchange stores it. */
+function groupGym(formData: FormData) {
+  const place = placeFrom(formData);
+  return { gym: place.gym, gymAddress: place.address, gymLat: place.lat, gymLng: place.lng };
+}
 
 /** Creates a Secret Santa organized by the signed-in user and opens it. */
 export async function createExchangeAction(_previous: FormResult, formData: FormData): Promise<FormResult> {
@@ -71,7 +91,7 @@ export async function createExchangeAction(_previous: FormResult, formData: Form
     name,
     budget: field(formData, "budget", 40),
     city: field(formData, "city", 60),
-    gym: field(formData, "gym", 80),
+    ...groupGym(formData),
     organizerId: user.id,
   });
   redirect(`/s/${inviteCode}`);
@@ -299,7 +319,7 @@ export async function updateExchangeAction(code: string, _previous: FormResult, 
     name,
     budget: field(formData, "budget", 40),
     city: field(formData, "city", 60),
-    gym: field(formData, "gym", 80),
+    ...groupGym(formData),
   });
   if (!saved) return fail("Only the organizer can change these.");
   refresh();
@@ -314,23 +334,19 @@ export async function updateDayAction(dayId: string, _previous: FormResult, form
   const fail = (error: string): FormResult => ({ error, values: typed(formData) });
   if (!user) return fail(SIGN_IN_FIRST);
   if (!isUuid(dayId)) return fail(DAY_NOT_FOUND.error);
-  const gym = field(formData, "gym", 80);
-  const address = field(formData, "address", 160);
+  const { gym, address, lat, lng } = placeFrom(formData);
   const startTime = field(formData, "startTime", 5);
   const endTime = field(formData, "endTime", 5);
   if (!gym) return fail("Pick a gym, or add your own.");
   if (!startTime || !endTime) return fail("Set both times, so nobody ends up in two sessions at once.");
   if (!TIME.test(startTime) || !TIME.test(endTime)) return fail("Use times like 18:30.");
   if (endTime <= startTime) return fail("The end time should be after the start time.");
-  const lat = Number(field(formData, "lat", 20));
-  const lng = Number(field(formData, "lng", 20));
-  const hasPin = field(formData, "lat", 20) !== "" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 
   const { saved, clashing } = await updateDayDetails(dayId, user.id, {
     gym,
     address,
-    lat: hasPin ? lat : null,
-    lng: hasPin ? lng : null,
+    lat,
+    lng,
     startTime,
     endTime,
   });

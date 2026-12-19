@@ -5,5 +5,6 @@ import { getUser } from "@/lib/auth/server";
 export async function GoatSlot() {
   const user = await getUser();
   const first = user?.name && !user.name.includes("@") ? user.name.trim().split(/\s+/)[0] : undefined;
-  return <Goat name={first} signedIn={!!user} />;
+  const me = user ? { name: user.name?.includes("@") ? "" : (user.name ?? ""), email: user.email ?? "" } : undefined;
+  return <Goat name={first} me={me} />;
 }
