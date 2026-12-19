@@ -186,4 +186,4 @@ Found a security or privacy problem? Please don't open a public issue: use the g
 
 ## License
 
-No license has been chosen yet, so all rights are reserved by default.
+[MIT](LICENSE)
