@@ -124,3 +124,64 @@ ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_lng double precision;
 -- A few words about yourself for your Secret Santa (sizes, favourite
 -- crag, what you're projecting, allergies...).
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS about text NOT NULL DEFAULT '';
+
+-- ---------- After the draw ----------
+
+-- The Santa marks the present: '' (not yet), 'bought' or 'given'. Only
+-- counts are shown to the organizer, never who.
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS gift_status text NOT NULL DEFAULT '';
+-- A thank-you note from the receiver to their Santa, after the reveal.
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS thanks text NOT NULL DEFAULT '';
+
+-- When the organizer revealed who was whose Santa. A session is also
+-- revealed once its date has passed.
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS revealed_at timestamptz;
+-- When the "tomorrow" reminder emails went out, so they go out once.
+ALTER TABLE santa_days ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
+
+-- Anonymous questions from a Santa to the person they drew. The receiver
+-- sees the question, never who asked. Thrown away with the draw.
+CREATE TABLE IF NOT EXISTS santa_questions (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  day_id      uuid NOT NULL,
+  giver_id    text NOT NULL,
+  question    text NOT NULL,
+  answer      text NOT NULL DEFAULT '',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  answered_at timestamptz,
+  FOREIGN KEY (day_id, giver_id) REFERENCES assignments (day_id, giver_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS santa_questions_day ON santa_questions (day_id);
+
+-- Wishlist items a Santa said they'll get, so two Santas don't buy the
+-- same thing. Never shown to the wishlist's owner.
+CREATE TABLE IF NOT EXISTS wishlist_claims (
+  day_id     uuid NOT NULL,
+  giver_id   text NOT NULL,
+  owner_id   text NOT NULL,
+  item_key   text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, item_key),
+  FOREIGN KEY (day_id, giver_id) REFERENCES assignments (day_id, giver_id) ON DELETE CASCADE
+);
+
+-- Who a receiver thinks their Santa is, guessed before the reveal.
+CREATE TABLE IF NOT EXISTS santa_guesses (
+  day_id     uuid NOT NULL,
+  user_id    text NOT NULL,
+  guessed_id text NOT NULL,
+  PRIMARY KEY (day_id, user_id),
+  FOREIGN KEY (day_id, user_id) REFERENCES assignments (day_id, receiver_id) ON DELETE CASCADE
+);
+
+-- Photos from a session, seen by the people in it and the organizer.
+-- Resized in the browser first, stored as base64 JPEG.
+CREATE TABLE IF NOT EXISTS session_photos (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  day_id     uuid NOT NULL REFERENCES santa_days (id) ON DELETE CASCADE,
+  user_id    text NOT NULL,
+  caption    text NOT NULL DEFAULT '',
+  data       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS session_photos_day ON session_photos (day_id, created_at);

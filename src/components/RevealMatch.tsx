@@ -7,7 +7,18 @@ import type { Profile } from "@/lib/db";
 import { CLIMBING_STYLES, LEVELS } from "@/lib/gifts/catalog";
 
 /** Your match, hidden until you tap, so nobody reads it over your shoulder. */
-export function RevealMatch({ recipient, budget, children }: { recipient: Profile; budget: string; children?: ReactNode }) {
+export function RevealMatch({
+  recipient,
+  budget,
+  wishlist,
+  children,
+}: {
+  recipient: Profile;
+  budget: string;
+  /** The wishlist with "I'll get this" buttons; plain text when not given. */
+  wishlist?: ReactNode;
+  children?: ReactNode;
+}) {
   const [shown, setShown] = useState(false);
 
   if (!shown) {
@@ -44,7 +55,7 @@ export function RevealMatch({ recipient, budget, children }: { recipient: Profil
       )}
       <div className="mt-4">
         <p className="text-sm font-medium text-dim">Their wishlist</p>
-        <p className="mt-1 whitespace-pre-wrap">{recipient.wishlist || "Nothing yet. Check back later, or surprise them!"}</p>
+        {wishlist ?? <p className="mt-1 whitespace-pre-wrap">{recipient.wishlist || "Nothing yet. Check back later, or surprise them!"}</p>}
       </div>
       {recipient.hasAlready && (
         <div className="mt-4">

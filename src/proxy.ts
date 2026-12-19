@@ -17,7 +17,7 @@ const neonAuth = auth.middleware({
   loginUrl: "/auth/sign-in",
   // "/auth" covers sign-in, sign-up, the email code page and password reset:
   // people on them are not signed in yet, so they must never be bounced.
-  publicRoutes: ["/", "/s", "/new", "/my", "/profile", "/auth", "/opengraph-image.png"],
+  publicRoutes: ["/", "/s", "/new", "/my", "/profile", "/auth", "/opengraph-image.png", "/api/cron"],
 });
 
 export default async function proxy(request: NextRequest) {

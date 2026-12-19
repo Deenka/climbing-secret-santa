@@ -7,7 +7,7 @@ import type { Suggestion } from "@/lib/gifts/recommend";
 
 let client: NeonQueryFunction<false, false> | undefined;
 
-function sql(): NeonQueryFunction<false, false> {
+export function sql(): NeonQueryFunction<false, false> {
   if (!client) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set. Add it to .env.local (see .env.example).");
@@ -16,7 +16,7 @@ function sql(): NeonQueryFunction<false, false> {
   return client;
 }
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
 const isUniqueViolation = (error: unknown) => (error as { code?: string }).code === "23505";
 
@@ -176,6 +176,8 @@ export interface SantaDay {
   lat: number | null;
   lng: number | null;
   drawn: boolean;
+  /** Whose Santa was whom is shown: the organizer revealed it, or the date has passed. */
+  revealed: boolean;
   participants: Pick<Profile, "userId" | "name" | "instagram">[];
 }
 
@@ -183,7 +185,8 @@ export async function fetchDays(exchangeId: string): Promise<SantaDay[]> {
   const [days, people] = await Promise.all([
     sql()`
       SELECT id, to_char(day, 'YYYY-MM-DD') AS day, gym, start_time, end_time, address, lat, lng,
-             drawn_at IS NOT NULL AS drawn
+             drawn_at IS NOT NULL AS drawn,
+             drawn_at IS NOT NULL AND (revealed_at IS NOT NULL OR day < current_date) AS revealed
       FROM santa_days WHERE exchange_id = ${exchangeId}::uuid ORDER BY day, start_time, gym`,
     sql()`
       SELECT p.day_id, pr.user_id, pr.name, pr.instagram
@@ -203,6 +206,7 @@ export async function fetchDays(exchangeId: string): Promise<SantaDay[]> {
     lat: day.lat === null || day.lat === undefined ? null : Number(day.lat),
     lng: day.lng === null || day.lng === undefined ? null : Number(day.lng),
     drawn: day.drawn as boolean,
+    revealed: day.revealed as boolean,
     participants: people
       .filter((person) => person.day_id === day.id)
       .map((person) => ({
@@ -356,7 +360,7 @@ export async function saveDraw(dayId: string, organizerId: string, pairs: Pair[]
 export async function resetDraw(dayId: string, organizerId: string): Promise<boolean> {
   const [reset] = await sql().transaction([
     sql()`
-      UPDATE santa_days d SET drawn_at = NULL
+      UPDATE santa_days d SET drawn_at = NULL, revealed_at = NULL
       FROM exchanges e
       WHERE d.id = ${dayId}::uuid AND e.id = d.exchange_id AND e.organizer_id = ${organizerId}
         AND d.drawn_at IS NOT NULL

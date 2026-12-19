@@ -3,7 +3,7 @@
   // The Next.js app, adapted for Cloudflare Workers by OpenNext.
   // Build and deploy with: npm run deploy
   "name": "climbing-secret-santa",
-  "main": ".open-next/worker.js",
+  "main": "custom-worker.js",
   "compatibility_date": "2026-12-04",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
@@ -15,9 +15,11 @@
   // Workers AI for gift ideas. Free up to 10,000 neurons a day; the app
   // falls back to its own gift catalog when that runs out.
   "ai": { "binding": "AI" },
+  // Daily at 09:00 UTC: "tomorrow" reminder emails (custom-worker.js).
+  "triggers": { "crons": ["0 9 * * *"] },
   "observability": {
     "enabled": true
   }
   // Secrets (set with `npx wrangler secret put <NAME>`, never committed):
-  //   DATABASE_URL, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET
+  //   DATABASE_URL, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET, CRON_SECRET
 }

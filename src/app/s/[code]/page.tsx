@@ -9,6 +9,16 @@ import { getUser } from "@/lib/auth/server";
 import { GroupDetailsForm } from "@/components/GroupDetailsForm";
 import { fetchDayIdeaIndex, fetchDays, fetchExchangeByCode, fetchGroupGyms, fetchMyIdeas, fetchMySessions, fetchRecipient } from "@/lib/db";
 import { buildOwnAiPrompt } from "@/lib/gifts/recommend";
+import {
+  fetchClaimsForGiver,
+  fetchGiftCounts,
+  fetchGiftStatus,
+  fetchMyGuess,
+  fetchPhotos,
+  fetchQuestionsAsked,
+  fetchQuestionsForMe,
+  fetchReveal,
+} from "@/lib/after-draw";
 import { requireProfile } from "@/lib/profile";
 
 /** The invite link's preview in WhatsApp, Instagram and others: the group, its days and the budget. */
@@ -110,13 +120,27 @@ async function Exchange({ params }: { params: PageProps<"/s/[code]">["params"] }
     fetchMySessions(user.id),
   ]);
   const views: DayView[] = await Promise.all(
-    days.map(async (day): Promise<DayView> => {
-      if (!day.drawn || !day.participants.some((p) => p.userId === user.id)) return day;
-      const [recipient, ideas, index] = await Promise.all([
+    days.map(async (plain): Promise<DayView> => {
+      const joined = plain.participants.some((p) => p.userId === user.id);
+      // Photos for people in the session and the organizer; the rest only after the draw.
+      const [photos, giftCounts, reveal] = await Promise.all([
+        joined || isOrganizer ? fetchPhotos(plain.id) : undefined,
+        isOrganizer && plain.drawn ? fetchGiftCounts(plain.id) : undefined,
+        plain.revealed && (joined || isOrganizer) ? fetchReveal(plain.id) : undefined,
+      ]);
+      const day: DayView = { ...plain, photos, giftCounts, reveal };
+      if (!day.drawn || !joined) return day;
+      const [recipient, ideas, index, claims, questionsAsked, questionsForMe, giftStatus, myGuess] = await Promise.all([
         fetchRecipient(day.id, user.id),
         fetchMyIdeas(day.id, user.id),
         fetchDayIdeaIndex(day.id, user.id),
+        fetchClaimsForGiver(day.id, user.id),
+        fetchQuestionsAsked(day.id, user.id),
+        fetchQuestionsForMe(day.id, user.id),
+        fetchGiftStatus(day.id, user.id),
+        fetchMyGuess(day.id, user.id),
       ]);
+      Object.assign(day, { claims, questionsAsked, questionsForMe, giftStatus, myGuess });
       if (!recipient) return day;
       const ownAiPrompt = buildOwnAiPrompt(
         {

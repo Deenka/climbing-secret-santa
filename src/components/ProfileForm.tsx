@@ -39,9 +39,12 @@ export function ProfileForm({ profile, defaultName, next }: { profile?: Profile;
           rows={4}
           maxLength={1000}
           defaultValue={typed?.wishlist ?? profile?.wishlist ?? ""}
-          placeholder="Chalk bag, size 41 climbing socks, guidebook for Font… or “surprise me!”"
+          placeholder={"Chalk bag\nSize 41 climbing socks\nGuidebook for Font\n…or “surprise me!”"}
           className={inputClass}
         />
+        <span className="mt-1 block text-xs font-normal text-muted">
+          One wish per line. Your Santa can mark one as “I&apos;ll get this” so nobody buys it twice; you won&apos;t see which.
+        </span>
       </label>
 
       <fieldset className="mt-5">

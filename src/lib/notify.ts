@@ -120,3 +120,33 @@ export async function emailMatchesReady(input: {
     return false;
   }
 }
+
+/**
+ * The day-before reminder for one person in a session: where and when, a
+ * nudge about their present (without naming who it's for, in case someone
+ * glances at their phone), and questions waiting for them.
+ */
+export async function emailReminders(
+  emails: { to: string; subject: string; text: string }[],
+): Promise<number> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || emails.length === 0) return 0;
+  const from = process.env.MAIL_FROM || "Climbing Secret Santa <onboarding@resend.dev>";
+  let sent = 0;
+  for (let i = 0; i < emails.length; i += 100) {
+    const batch = emails.slice(i, i + 100).map((email) => ({ from, to: [email.to], subject: email.subject, text: email.text }));
+    try {
+      const response = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(batch),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) sent += batch.length;
+      else console.warn("Reminder emails failed:", response.status, await response.text());
+    } catch (error) {
+      console.warn("Reminder emails failed:", error);
+    }
+  }
+  return sent;
+}

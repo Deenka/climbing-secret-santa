@@ -8,6 +8,18 @@ import { GymMap } from "@/components/GymMap";
 import { GiftIdeas } from "@/components/GiftIdeas";
 import { InstagramLink } from "@/components/InstagramLink";
 import { RevealMatch } from "@/components/RevealMatch";
+import {
+  AddToCalendar,
+  AskSanta,
+  GiftStatusPicker,
+  GuessSanta,
+  OrganizerAfterDraw,
+  PhotoWall,
+  QuestionsForMe,
+  RevealResults,
+  WishlistClaims,
+} from "@/components/AfterDraw";
+import type { GiftStatus, Photo, Question, RevealPair } from "@/lib/after-draw";
 import { errorBox, formatBudget, formatDate, formatTimes, formatWhereWhen, googleMapsUrl, primaryButton, secondaryButton, sessionsOverlap } from "@/components/ui";
 import type { KnownGym, MySession, Profile, SantaDay, StoredIdea } from "@/lib/db";
 import { MIN_PARTICIPANTS } from "@/lib/rules";
@@ -19,6 +31,21 @@ export interface DayView extends SantaDay {
   ideas?: StoredIdea[];
   /** A prompt the viewer can paste into their own AI assistant. */
   ownAiPrompt?: string;
+  /** Claims on the match's wishlist (the viewer's own, or another Santa's). */
+  claims?: { key: string; mine: boolean }[];
+  /** Questions the viewer asked their match. */
+  questionsAsked?: Question[];
+  /** Questions the viewer's Santa asked them (never who asked). */
+  questionsForMe?: Question[];
+  giftStatus?: GiftStatus;
+  /** Who the viewer thinks their Santa is. */
+  myGuess?: string | null;
+  /** Who gave to whom, once revealed. */
+  reveal?: RevealPair[];
+  /** Organizer only: how many presents are ready. */
+  giftCounts?: { none: number; bought: number; given: number };
+  /** For people in the session and the organizer. */
+  photos?: Photo[];
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -362,13 +389,39 @@ function DayPanel({
         </div>
       )}
 
+      {joined && (
+        <AddToCalendar
+          date={day.date}
+          startTime={day.startTime}
+          endTime={day.endTime}
+          title={`🎁 Secret Santa: ${groupName}`}
+          place={[day.gym, day.address].filter(Boolean).join(", ")}
+          details={`Climbing Secret Santa${budget ? `, budget ${formatBudget(budget)}` : ""}. Don't forget the present!`}
+        />
+      )}
+
       {day.drawn && day.recipient && (
         <div className="mt-4">
-          <RevealMatch recipient={day.recipient} budget={budget}>
+          <RevealMatch
+            recipient={day.recipient}
+            budget={budget}
+            wishlist={<WishlistClaims dayId={day.id} wishlist={day.recipient.wishlist} claims={day.claims ?? []} />}
+          >
+            <GiftStatusPicker dayId={day.id} status={day.giftStatus ?? ""} />
+            <AskSanta dayId={day.id} name={day.recipient.name} questions={day.questionsAsked ?? []} />
             <GiftIdeas dayId={day.id} ideas={day.ideas ?? []} ownAiPrompt={day.ownAiPrompt ?? ""} />
           </RevealMatch>
         </div>
       )}
+      {day.drawn && joined && <QuestionsForMe questions={day.questionsForMe ?? []} />}
+      {day.drawn && joined && !day.revealed && (
+        <GuessSanta
+          dayId={day.id}
+          options={day.participants.filter((p) => p.userId !== meId).map((p) => ({ userId: p.userId, name: p.name }))}
+          guess={day.myGuess ?? null}
+        />
+      )}
+      {day.reveal && <RevealResults dayId={day.id} pairs={day.reveal} meId={meId} />}
 
       {!day.drawn &&
         (joined ? (
@@ -454,6 +507,8 @@ function DayPanel({
         </ul>
       )}
 
+      {day.photos && <PhotoWall dayId={day.id} photos={day.photos} meId={meId} isOrganizer={isOrganizer} />}
+
       {isOrganizer && (
         <div className="mt-5 border-t border-line pt-4">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">Organizer</p>
@@ -488,6 +543,7 @@ function DayPanel({
               Remove this day
             </ActionButton>
           </div>
+          {day.drawn && day.giftCounts && <OrganizerAfterDraw dayId={day.id} counts={day.giftCounts} revealed={day.revealed} />}
           {!day.drawn && missing > 0 && (
             <p className="mt-2 text-sm text-muted">A draw needs at least {MIN_PARTICIPANTS} people on the day.</p>
           )}
