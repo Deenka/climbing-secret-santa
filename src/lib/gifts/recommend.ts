@@ -13,6 +13,8 @@ export interface Recipient {
   styles: ClimbingStyle[];
   level: Level | "";
   hasAlready: string;
+  /** What they wrote about themselves. */
+  about?: string;
 }
 
 export interface Context {
@@ -126,6 +128,7 @@ export function describeRecipient(recipient: Recipient): string {
     levelLabel(recipient.level) ? `Level: ${levelLabel(recipient.level)}.` : "",
     recipient.wishlist ? `Their wishlist: ${recipient.wishlist}` : "No wishlist.",
     recipient.hasAlready ? `Already has / doesn't want: ${recipient.hasAlready}` : "",
+    recipient.about ? `About them, in their words: ${recipient.about}` : "",
   ]
     .filter(Boolean)
     .join("\n");

@@ -120,3 +120,7 @@ CREATE INDEX IF NOT EXISTS santa_days_exchange_day ON santa_days (exchange_id, d
 ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_address text NOT NULL DEFAULT '';
 ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_lat double precision;
 ALTER TABLE exchanges ADD COLUMN IF NOT EXISTS gym_lng double precision;
+
+-- A few words about yourself for your Secret Santa (sizes, favourite
+-- crag, what you're projecting, allergies...).
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS about text NOT NULL DEFAULT '';

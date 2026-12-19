@@ -33,6 +33,7 @@ export async function suggestGifts(
       styles: recipient.styles,
       level: recipient.level,
       hasAlready: recipient.hasAlready,
+      about: recipient.about,
     },
     budget: context.budget,
     city: context.city,

@@ -32,9 +32,11 @@ export interface Profile {
   level: Level | "";
   /** Gear they already have or don't want. */
   hasAlready: string;
+  /** A few words about themselves for their Secret Santa. */
+  about: string;
 }
 
-const PROFILE_COLUMNS = "user_id, name, instagram, wishlist, styles, level, has_already";
+const PROFILE_COLUMNS = "user_id, name, instagram, wishlist, styles, level, has_already, about";
 
 function toProfile(row: Row): Profile {
   return {
@@ -45,6 +47,7 @@ function toProfile(row: Row): Profile {
     styles: ((row.styles as string[] | null) ?? []) as ClimbingStyle[],
     level: ((row.level as string | null) ?? "") as Level | "",
     hasAlready: (row.has_already as string | null) ?? "",
+    about: (row.about as string | null) ?? "",
   };
 }
 
@@ -63,12 +66,12 @@ export async function instagramTaken(instagram: string, exceptUserId = ""): Prom
 export async function saveProfile(profile: Profile): Promise<boolean> {
   try {
     await sql()`
-      INSERT INTO profiles (user_id, name, instagram, wishlist, styles, level, has_already)
+      INSERT INTO profiles (user_id, name, instagram, wishlist, styles, level, has_already, about)
       VALUES (${profile.userId}, ${profile.name}, ${profile.instagram}, ${profile.wishlist},
-              ${profile.styles}, ${profile.level}, ${profile.hasAlready})
+              ${profile.styles}, ${profile.level}, ${profile.hasAlready}, ${profile.about})
       ON CONFLICT (user_id)
         DO UPDATE SET name = EXCLUDED.name, instagram = EXCLUDED.instagram, wishlist = EXCLUDED.wishlist,
-                      styles = EXCLUDED.styles, level = EXCLUDED.level, has_already = EXCLUDED.has_already`;
+                      styles = EXCLUDED.styles, level = EXCLUDED.level, has_already = EXCLUDED.has_already, about = EXCLUDED.about`;
     return true;
   } catch (error) {
     if (isUniqueViolation(error)) return false;
@@ -316,7 +319,7 @@ export async function fetchDayParticipantIds(dayId: string): Promise<string[]> {
 /** The person this giver buys for on a day. Only ever looked up for the signed-in giver. */
 export async function fetchRecipient(dayId: string, giverId: string): Promise<Profile | undefined> {
   const rows = await sql()`
-    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already
+    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already, pr.about
     FROM assignments a JOIN profiles pr ON pr.user_id = a.receiver_id
     WHERE a.day_id = ${dayId}::uuid AND a.giver_id = ${giverId}`;
   return rows[0] ? toProfile(rows[0]) : undefined;
@@ -451,7 +454,7 @@ export async function fetchGiftContext(
   giverId: string,
 ): Promise<{ recipient: Profile; budget: string; city: string } | undefined> {
   const rows = await sql()`
-    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already, e.budget, e.city
+    SELECT pr.user_id, pr.name, pr.instagram, pr.wishlist, pr.styles, pr.level, pr.has_already, pr.about, e.budget, e.city
     FROM assignments a
     JOIN profiles pr ON pr.user_id = a.receiver_id
     JOIN santa_days d ON d.id = a.day_id

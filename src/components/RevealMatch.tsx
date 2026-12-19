@@ -30,11 +30,28 @@ export function RevealMatch({ recipient, budget, children }: { recipient: Profil
     <div className="present-open rounded-2xl border border-gift/50 px-5 py-6">
       <p className="text-sm font-medium text-gift-ink">🎅 You&apos;re the Secret Santa for</p>
       <p className="font-festive mt-1 text-4xl font-bold">{recipient.name}</p>
-      <InstagramLink handle={recipient.instagram} className="text-lg" />
+      {recipient.instagram && (
+        <p className="mt-1">
+          <InstagramLink handle={recipient.instagram} className="text-lg" />
+          <span className="block text-xs text-muted">Peek at their posts for gift clues, but don&apos;t give yourself away!</span>
+        </p>
+      )}
+      {recipient.about && (
+        <div className="mt-4">
+          <p className="text-sm font-medium text-dim">About them</p>
+          <p className="mt-1 whitespace-pre-wrap">{recipient.about}</p>
+        </div>
+      )}
       <div className="mt-4">
         <p className="text-sm font-medium text-dim">Their wishlist</p>
         <p className="mt-1 whitespace-pre-wrap">{recipient.wishlist || "Nothing yet. Check back later, or surprise them!"}</p>
       </div>
+      {recipient.hasAlready && (
+        <div className="mt-4">
+          <p className="text-sm font-medium text-dim">Already has / doesn&apos;t want</p>
+          <p className="mt-1 whitespace-pre-wrap">{recipient.hasAlready}</p>
+        </div>
+      )}
       {(recipient.styles.length > 0 || recipient.level) && (
         <p className="mt-3 text-sm text-dim">
           🧗{" "}

@@ -126,6 +126,7 @@ export async function saveProfileAction(_previous: FormResult, formData: FormDat
     styles,
     level,
     hasAlready: field(formData, "hasAlready", 500),
+    about: field(formData, "about", 1000),
   });
   if (!saved) return fail(`@${instagram} is already linked to another account.`);
 

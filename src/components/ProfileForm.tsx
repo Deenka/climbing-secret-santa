@@ -87,6 +87,20 @@ export function ProfileForm({ profile, defaultName, next }: { profile?: Profile;
           className={inputClass}
         />
       </label>
+      <label className="mt-4 block text-sm font-medium">
+        About me, for my Secret Santa <span className="font-normal text-muted">(optional)</span>
+        <textarea
+          name="about"
+          rows={3}
+          maxLength={1000}
+          defaultValue={typed?.about ?? profile?.about ?? ""}
+          placeholder="Shoe size 41, T-shirt M. Projecting a V5 at the Castle. Love dark chocolate, no nuts please."
+          className={inputClass}
+        />
+        <span className="mt-1 block text-xs font-normal text-muted">
+          Only the person who draws you sees this, after the draw.
+        </span>
+      </label>
 
       {state && "error" in state && (
         <p role="alert" className={`${errorBox} mt-4`}>
