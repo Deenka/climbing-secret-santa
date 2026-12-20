@@ -20,9 +20,14 @@ export async function UserMenu() {
   return (
     <form action={signOutAction} className="flex items-center gap-1">
       {isAdmin(user) && (
-        <Link href="/feedback" className={link} title="Goat inbox">
-          🐐 Inbox
-        </Link>
+<>
+          <Link href="/admin" className={link} title="Dashboard">
+            📊 <span className="hidden sm:inline">Dashboard</span>
+          </Link>
+          <Link href="/feedback" className={link} title="Goat inbox">
+            🐐 <span className="hidden sm:inline">Inbox</span>
+          </Link>
+        </>
       )}
       <Link href="/my" className={link}>
         🎁 <span className="hidden sm:inline">My Santas</span>
