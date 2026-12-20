@@ -6,7 +6,7 @@ import { GoatMenu } from "@/components/goat/GoatMenu";
 import { GoatProp, PROP_SIZE, type PropKind } from "@/components/goat/GoatProps";
 import { GoatSprite, type GoatPose } from "@/components/goat/GoatSprite";
 import { setGoatMuted, setGoatVoice, useGoatHidden, useGoatMuted, useGoatVoice } from "@/components/goat/hidden";
-import { playBleat, playClickBleat, speak, stopSpeaking } from "@/components/goat/voice";
+import { playBleat, playClickBleat, speak, stopSpeaking, unlockAudio } from "@/components/goat/voice";
 
 /**
  * A Christmas mountain goat that wanders along the bottom edge of the
@@ -92,7 +92,16 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
       playClickBleat();
     };
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    // Phones only allow sound that starts during a tap, so every tap wakes
+    // the goat's audio for the bleats and lines that come later.
+    const onTap = () => unlockAudio();
+    document.addEventListener("pointerdown", onTap);
+    document.addEventListener("touchend", onTap);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("pointerdown", onTap);
+      document.removeEventListener("touchend", onTap);
+    };
   }, []);
 
   useEffect(() => {

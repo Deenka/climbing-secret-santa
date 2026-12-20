@@ -38,6 +38,46 @@ const canTalk = () =>
   // Without a click or tap first, the browser would refuse anyway.
   (navigator.userActivation?.hasBeenActive ?? true);
 
+// One audio context for every bleat. Phones (iPhone especially) start a
+// context "suspended" unless it's created or resumed during a tap, and limit
+// how many a page may open, so the goat shares one and wakes it on each tap.
+let sharedContext: AudioContext | null = null;
+
+function audioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    // iPhone: play through the ringer's silent switch, like a video would.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== "playback") session.type = "playback";
+    if (!sharedContext || sharedContext.state === "closed") {
+      const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      sharedContext = new AudioCtx();
+    }
+    if (sharedContext.state !== "running") void sharedContext.resume().catch(() => {});
+    return sharedContext;
+  } catch {
+    return null;
+  }
+}
+
+let speechUnlocked = false;
+
+/**
+ * Call from inside a tap or click: wakes the shared audio context and, on
+ * iPhone, unlocks speech with a silent utterance, so later bleats and lines
+ * that come from timers can be heard too.
+ */
+export function unlockAudio() {
+  if (isGoatMuted()) return;
+  audioContext();
+  if (!speechUnlocked && typeof window !== "undefined" && "speechSynthesis" in window) {
+    speechUnlocked = true;
+    const silent = new SpeechSynthesisUtterance(" ");
+    silent.volume = 0;
+    window.speechSynthesis.speak(silent);
+  }
+}
+
 /** Says `text` in the goat's voice. Emoji and stage directions are skipped. */
 export function speak(text: string) {
   if (!canTalk()) return;
@@ -46,6 +86,8 @@ export function speak(text: string) {
   const kind = getGoatVoice();
   const synth = window.speechSynthesis;
   synth.cancel();
+  // Chrome on Android can leave speech paused after a cancel.
+  synth.resume();
   const utterance = new SpeechSynthesisUtterance(words);
   const voice = pickVoice(kind);
   if (voice) utterance.voice = voice;
@@ -76,8 +118,8 @@ const DURATION = 0.95;
 export function playBleat(duration = DURATION) {
   if (isGoatMuted()) return;
   try {
-    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = audioContext();
+    if (!ctx) return;
     const { pitch, trill } = BLEAT[getGoatVoice()];
     const now = ctx.currentTime;
     const end = now + duration;
@@ -154,7 +196,6 @@ export function playBleat(duration = DURATION) {
       node.start(now);
       node.stop(end + 0.05);
     }
-    setTimeout(() => ctx.close(), (duration + 0.4) * 1000);
   } catch {
     // No audio available: the speech bubble is enough.
   }
