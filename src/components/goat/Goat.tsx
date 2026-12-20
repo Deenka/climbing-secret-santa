@@ -218,7 +218,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         const { near, far } = sides(spot);
         await walkTo(near);
         await jumpTo(spot.x + spot.width / 2 - GOAT_WIDTH / 2, PROP_SIZE.rock.standY ?? 50, 650, 48);
-        await say(pick(["Top out! 🏔️", "King of the boulder 🐐", "Best view at the crag!"]), 2600);
+        await say(pick(["Top out! 🏔️", "King of the boulder 🐐", "Best view at the crag!"]), 2600, true);
         await jumpTo(far, 0, 600, 34);
         await lowerProp();
       },
@@ -253,7 +253,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         setPose("drink");
         await say("*slurp*", 1600);
         setPose("sit");
-        await say("Flapjack o'clock 🍪", 2000);
+        await say("Flapjack o'clock 🍪", 2000, true);
         await sleep(800);
         await jumpTo(near, 0, 380, 14);
         await lowerProp();
@@ -269,7 +269,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         await say("Watch this…", 1200);
         const landing = clampX(pos.x + heading * 50);
         await jumpTo(landing, 0, 750, 95);
-        await say("Dyno! 💥", 1800);
+        await say("Dyno! 💥", 1800, true);
       },
       stare: async () => {
         // Walk to the nearer edge, then zoom into a big face in that corner.
@@ -298,7 +298,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         await walkTo(near);
         await say("A present? 👀", 1300);
         await jumpTo(spot.x + spot.width / 2 - GOAT_WIDTH / 2, PROP_SIZE.gift.standY ?? 44, 520, 34);
-        await say(pick(["Is this for me? 🎁", "Please be a new chalk bag…", "Shake test: sounds like a cam."]), 2600);
+        await say(pick(["Is this for me? 🎁", "Please be a new chalk bag…", "Shake test: sounds like a cam."]), 2600, true);
         await jumpTo(far, 0, 520, 26);
         await lowerProp();
       },
@@ -307,7 +307,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         const { near } = sides(spot);
         await walkTo(near);
         face(spot.x > pos.x ? 1 : -1);
-        await say("Who put the star up there?", 1800);
+        await say("Who put the star up there?", 1800, true);
         for (let i = 0; i < 2; i++) await jumpTo(pos.x, 0, 420, 40);
         await say("Fine. I'm the star now ⭐", 2400, true);
         await lowerProp();
@@ -321,7 +321,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         setPose("climb");
         for (const count of ["7…", "8…", "9…", "10! 🔥"]) await say(count, 700);
         await jumpTo(near, 0, 420, 6, "fall");
-        await say("Tendons: noted.", 1600);
+        await say("Tendons: noted.", 1600, true);
         await lowerProp();
       },
       headbutt: async () => {
@@ -335,7 +335,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         await say("BONK! 🪨", 900);
         setProp((current) => (current ? { ...current, shake: false } : null));
         await walkTo(start, WALK_SPEED, "walk", true);
-        await say("Testing the holds. Solid.", 2000);
+        await say("Testing the holds. Solid.", 2000, true);
         await lowerProp();
       },
       nap: async () => {
@@ -343,22 +343,22 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         void fx("zzz", 4200);
         await say("Zzz…", 4200);
         setPose("stand");
-        await say("Huh? I was visualising the crux.", 2400);
+        await say("Huh? I was visualising the crux.", 2400, true);
       },
       selfie: async () => {
         face(heading * -1);
         await say("Hold on, story time 📱", 1400);
         await fx("flash", 450);
-        await say(pick(["📸 Tag me @goat.crimps", "📸 Crag fit check ✅", "📸 Send it to the group chat!"]), 2200);
+        await say(pick(["📸 Tag me @goat.crimps", "📸 Crag fit check ✅", "📸 Send it to the group chat!"]), 2200, true);
       },
       carol: async () => {
         void fx("notes", 5200);
-        await say("🎶 Jingle bells, chalky smells…", 2600);
+        await say("🎶 Jingle bells, chalky smells…", 2600, true);
         await say("🎶 …Santa lost his rope! 🎅", 2600);
       },
       snow: async () => {
         void fx("snow", 3600);
-        await say("Let it snow ❄️ Crag's closed.", 3600);
+        await say("Let it snow ❄️ Crag's closed.", 3600, true);
       },
       moonwalk: async () => {
         const target = clampX(pos.x + (pos.x > window.innerWidth / 2 ? -160 : 160));
@@ -381,12 +381,12 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         setSpin(true);
         await jumpTo(pos.x, 0, 700, 80);
         setSpin(false);
-        await say(pick(["Stuck it! 🤸", "Nobody saw that wobble."]), 1800);
+        await say(pick(["Stuck it! 🤸", "Nobody saw that wobble."]), 1800, true);
       },
       beta: async () => {
         const who = nameRef.current ? `${nameRef.current}, ` : "";
         await say(`${who}want some beta? 🧐`, 1800);
-        await say("Left heel hook, right knee bar…", 2200);
+        await say("Left heel hook, right knee bar…", 2200, true);
         await say("…then just pull harder. 💪", 2200, true);
       },
       countdown: async () => {
@@ -400,7 +400,7 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
       chalk: async () => {
         setPose("stand");
         setChalk((n) => n + 1);
-        await say("Chalk up! ✋", 2000);
+        await say("Chalk up! ✋", 2000, true);
       },
     };
 
@@ -412,7 +412,16 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
     window.addEventListener("resize", onResize);
 
     const run = async () => {
-      if (reducedMotion) return; // Stand still; clicking still bleats.
+      if (reducedMotion) {
+        // Stand still, but still bleat and say hello now and then.
+        while (alive) {
+          await sleep(random(40_000, 75_000));
+          if (pausedRef.current) continue;
+          playBleat();
+          await say(pick(BLEATS), 1900);
+        }
+        return;
+      }
       const order = shuffle(Object.keys(tricks));
       let next = 0;
       let nextTrick = performance.now() + FIRST_TRICK_MS;
@@ -440,6 +449,8 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
         }
         if (now >= nextBleat) {
           const greeting = nameRef.current && Math.random() < 0.3 ? `Merry Christmas, ${nameRef.current}! 🎄` : pick(BLEATS);
+          // A real bleat now and then, not just a bubble.
+          playBleat();
           await say(greeting, 1900, greeting.startsWith("Merry"));
           nextBleat = performance.now() + random(40_000, 75_000);
           continue;
