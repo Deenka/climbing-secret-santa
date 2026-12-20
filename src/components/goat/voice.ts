@@ -61,21 +61,46 @@ function audioContext(): AudioContext | null {
 }
 
 let speechUnlocked = false;
+// Safari can drop an utterance that nothing refers to before it's spoken.
+let current: SpeechSynthesisUtterance | null = null;
+
+/** With ?goatdebug in the address, shows what the goat's voice is doing. */
+function debug(message: string) {
+  if (typeof window === "undefined" || !location.search.includes("goatdebug")) return;
+  let box = document.getElementById("goat-debug");
+  if (!box) {
+    box = document.createElement("pre");
+    box.id = "goat-debug";
+    box.style.cssText =
+      "position:fixed;top:8px;left:8px;right:8px;z-index:9999;max-height:40vh;overflow:auto;margin:0;padding:8px;border-radius:8px;background:rgba(0,0,0,.85);color:#7fe0a6;font:11px/1.4 monospace;white-space:pre-wrap;pointer-events:none";
+    document.body.appendChild(box);
+  }
+  const time = new Date().toLocaleTimeString();
+  box.textContent = `${time} ${message}\n${box.textContent ?? ""}`.slice(0, 3000);
+}
 
 /**
- * Call from inside a tap or click: wakes the shared audio context and, on
- * iPhone, unlocks speech with a silent utterance, so later bleats and lines
- * that come from timers can be heard too.
+ * Call from inside a tap or click (on iPhone, a touchend or click: a
+ * pointerdown from a finger doesn't count as a tap there). Wakes the shared
+ * audio context and unlocks speech with a near-silent utterance, so lines
+ * that come later from timers can be heard. Speech counts as unlocked only
+ * once that utterance actually starts.
  */
 export function unlockAudio() {
   if (isGoatMuted()) return;
-  audioContext();
-  if (!speechUnlocked && typeof window !== "undefined" && "speechSynthesis" in window) {
+  const ctx = audioContext();
+  debug(`tap: audio ${ctx?.state ?? "none"}, activated ${navigator.userActivation?.isActive ?? "?"}`);
+  if (speechUnlocked || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const primer = new SpeechSynthesisUtterance("baa");
+  primer.volume = 0.01;
+  primer.rate = 2;
+  primer.onstart = () => {
     speechUnlocked = true;
-    const silent = new SpeechSynthesisUtterance(" ");
-    silent.volume = 0;
-    window.speechSynthesis.speak(silent);
-  }
+    debug("speech unlocked");
+  };
+  primer.onerror = (event) => debug(`unlock error: ${event.error}`);
+  current = primer;
+  window.speechSynthesis.speak(primer);
 }
 
 /** Says `text` in the goat's voice. Emoji and stage directions are skipped. */
@@ -85,9 +110,6 @@ export function speak(text: string) {
   if (!words) return;
   const kind = getGoatVoice();
   const synth = window.speechSynthesis;
-  synth.cancel();
-  // Chrome on Android can leave speech paused after a cancel.
-  synth.resume();
   const utterance = new SpeechSynthesisUtterance(words);
   const voice = pickVoice(kind);
   if (voice) utterance.voice = voice;
@@ -95,7 +117,22 @@ export function speak(text: string) {
   utterance.pitch = DELIVERY[kind].pitch;
   utterance.rate = DELIVERY[kind].rate;
   utterance.volume = 0.9;
-  synth.speak(utterance);
+  utterance.onstart = () => debug(`speaking (${utterance.voice?.name ?? "default voice"}): ${words}`);
+  utterance.onerror = (event) => debug(`speech error ${event.error}: ${words}`);
+  current = utterance;
+  debug(`say: ${words} (unlocked ${speechUnlocked}, voices ${synth.getVoices().length})`);
+  if (synth.speaking || synth.pending) {
+    // Safari drops an utterance spoken right after cancel(), so wait a moment.
+    synth.cancel();
+    setTimeout(() => {
+      synth.resume();
+      if (current === utterance) synth.speak(utterance);
+    }, 120);
+  } else {
+    // Chrome on Android can leave speech paused.
+    synth.resume();
+    synth.speak(utterance);
+  }
 }
 
 export function stopSpeaking() {

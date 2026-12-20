@@ -94,13 +94,17 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
     document.addEventListener("click", onClick);
     // Phones only allow sound that starts during a tap, so every tap wakes
     // the goat's audio for the bleats and lines that come later.
+    // (touchend and click, not pointerdown: on iPhone a finger's pointerdown
+    // doesn't count as a tap, so sound started there stays blocked.)
     const onTap = () => unlockAudio();
-    document.addEventListener("pointerdown", onTap);
     document.addEventListener("touchend", onTap);
+    document.addEventListener("click", onTap);
+    document.addEventListener("keydown", onTap);
     return () => {
       document.removeEventListener("click", onClick);
-      document.removeEventListener("pointerdown", onTap);
       document.removeEventListener("touchend", onTap);
+      document.removeEventListener("click", onTap);
+      document.removeEventListener("keydown", onTap);
     };
   }, []);
 
