@@ -103,6 +103,9 @@ export function unlockAudio() {
   window.speechSynthesis.speak(primer);
 }
 
+const isAppleMobile = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 /** Says `text` in the goat's voice. Emoji and stage directions are skipped. */
 export function speak(text: string) {
   if (!canTalk()) return;
@@ -114,10 +117,12 @@ export function speak(text: string) {
   const voice = pickVoice(kind);
   if (voice) utterance.voice = voice;
   utterance.lang = voice?.lang ?? "en-GB";
-  utterance.pitch = DELIVERY[kind].pitch;
+  // iPhone's speech engine only takes pitch 0.5–2 and goes silent below that
+  // (it still reports "speaking"), so the deep voice uses its lowest pitch there.
+  utterance.pitch = isAppleMobile() ? Math.max(0.5, DELIVERY[kind].pitch) : DELIVERY[kind].pitch;
   utterance.rate = DELIVERY[kind].rate;
   utterance.volume = 0.9;
-  utterance.onstart = () => debug(`speaking (${utterance.voice?.name ?? "default voice"}): ${words}`);
+  utterance.onstart = () => debug(`speaking (${utterance.voice?.name ?? "default voice"}, pitch ${utterance.pitch}): ${words}`);
   utterance.onerror = (event) => debug(`speech error ${event.error}: ${words}`);
   current = utterance;
   debug(`say: ${words} (unlocked ${speechUnlocked}, voices ${synth.getVoices().length})`);
