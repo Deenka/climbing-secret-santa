@@ -6,7 +6,7 @@ import { GoatMenu } from "@/components/goat/GoatMenu";
 import { GoatProp, PROP_SIZE, type PropKind } from "@/components/goat/GoatProps";
 import { GoatSprite, type GoatPose } from "@/components/goat/GoatSprite";
 import { setGoatMuted, setGoatVoice, useGoatHidden, useGoatMuted, useGoatVoice } from "@/components/goat/hidden";
-import { playBleat, playClickBleat, speak, stopSpeaking, unlockAudio } from "@/components/goat/voice";
+import { isAppleMobile, playBleat, playClickBleat, speak, stopSpeaking, unlockAudio } from "@/components/goat/voice";
 
 /**
  * A Christmas mountain goat that wanders along the bottom edge of the
@@ -31,6 +31,7 @@ const TRICK_EVERY_MS = 30_000;
 const EDGE = 6;
 const MUTE_SPACE = 48;
 
+const SILENT_TIP_SEEN = "goat-silent-tip-seen";
 const BLEATS = ["Baaa!", "Beeeh! 🎄", "Meh-eh-eh!", "Baaa-ho-ho! 🎅"];
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -66,6 +67,17 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
   const muted = useGoatMuted();
   const voice = useGoatVoice();
   const [heartbreak, setHeartbreak] = useState(0);
+  // iPhone mutes the goat's spoken lines (not its bleats) in Silent mode, and
+  // a page can't tell, so iPhone visitors get a one-time tip after their first tap.
+  const [silentTip, setSilentTip] = useState(false);
+  const closeSilentTip = () => {
+    setSilentTip(false);
+    try {
+      localStorage.setItem(SILENT_TIP_SEEN, "1");
+    } catch {
+      // Storage blocked: the tip may show again next visit.
+    }
+  };
   const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flash = (text: string, ms: number) => {
     setBubble(text);
@@ -96,7 +108,17 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
     // the goat's audio for the bleats and lines that come later.
     // (touchend and click, not pointerdown: on iPhone a finger's pointerdown
     // doesn't count as a tap, so sound started there stays blocked.)
-    const onTap = () => unlockAudio();
+    let tipChecked = false;
+    const onTap = () => {
+      unlockAudio();
+      if (tipChecked) return;
+      tipChecked = true;
+      let seen = false;
+      try {
+        seen = localStorage.getItem(SILENT_TIP_SEEN) === "1";
+      } catch {}
+      if (!seen && isAppleMobile() && localStorage.getItem("goat-muted") !== "1") setSilentTip(true);
+    };
     document.addEventListener("touchend", onTap);
     document.addEventListener("click", onTap);
     document.addEventListener("keydown", onTap);
@@ -499,6 +521,17 @@ function GoatStage({ name, me }: { name?: string; me?: GoatMe }) {
       {menu && (
         <div className={`goat-menu-wrap goat-menu-${menu}`}>
           <GoatMenu me={me} onClose={() => setMenu(null)} />
+        </div>
+      )}
+      {silentTip && !muted && (
+        <div className="goat-silent-tip" role="status">
+          <p>
+            🔕 <strong>Want to hear the goat talk?</strong> Turn off Silent mode with the switch on the side of your
+            iPhone. Bleats play either way.
+          </p>
+          <button type="button" onClick={closeSilentTip}>
+            Got it
+          </button>
         </div>
       )}
       <button

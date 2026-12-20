@@ -585,6 +585,31 @@ body::before {
 .goat-mute:hover {
   background: #1a1e2b;
 }
+.goat-silent-tip {
+  position: absolute;
+  right: 8px;
+  bottom: 88px;
+  z-index: 3;
+  width: min(280px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: rgb(20 20 26 / 0.97);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  pointer-events: auto;
+  animation: goat-menu-in 180ms ease-out;
+}
+.goat-silent-tip button {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
 .goat-voice {
   bottom: 46px;
   font-size: 17px;

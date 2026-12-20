@@ -103,7 +103,7 @@ export function unlockAudio() {
   window.speechSynthesis.speak(primer);
 }
 
-const isAppleMobile = () =>
+export const isAppleMobile = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 /** Says `text` in the goat's voice. Emoji and stage directions are skipped. */
